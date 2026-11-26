@@ -1,0 +1,7 @@
+__pycache__/
+/FILMSTACK 数据/
+/FilmStack 数据/
+.devtools/
+node_modules/
+dist/
+release/

@@ -1,0 +1,151 @@
+.photo-viewer-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: #e9ebf1;
+  background: #191b22;
+}
+.photo-viewer-dialog::backdrop { background: #191b22; }
+.photo-viewer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  width: 100%;
+  height: 100%;
+  color: #e9ebf1;
+  color-scheme: dark;
+  background: #191b22;
+}
+.photo-viewer :focus-visible { outline-color: #aaa9ff; }
+.photo-toolbar, .photo-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 10px 20px;
+  background: #252730;
+}
+.photo-toolbar { border-bottom: 1px solid #353844; }
+.photo-viewer-heading, .photo-tools, .photo-zoom, .photo-range {
+  display: flex;
+  align-items: center;
+}
+.photo-viewer-heading { min-width: 0; gap: 15px; }
+.photo-title { display: grid; gap: 2px; min-width: 0; }
+.photo-title small {
+  color: #b2b6c7;
+  font: 11px ui-monospace, Consolas, monospace;
+}
+.photo-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.photo-tools { gap: 10px; }
+.photo-zoom, .photo-range {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #454858;
+  border-radius: 8px;
+}
+.photo-tool {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  color: #eceef6;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.photo-tool:not(:disabled):hover { background: #434655; }
+.photo-tool[aria-pressed="true"], .photo-tool[aria-pressed="true"]:hover {
+  color: #f1edff;
+  background: #5149a0;
+}
+.photo-back, .photo-fullscreen { border: 1px solid #454858; min-height: 38px; }
+.photo-canvas { position: relative; min-height: 0; overflow: hidden; background: #191b22; }
+.photo-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
+.photo-stage[data-can-pan="true"] { cursor: grab; }
+.photo-stage[data-dragging="true"] { cursor: grabbing; }
+.photo-original {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  dynamic-range-limit: standard;
+}
+.photo-original[hidden] { display: none; }
+.photo-original.hdr { dynamic-range-limit: no-limit; }
+.photo-stage-message { display: grid; place-content: center; height: 100%; color: #c0c4d1; font-size: 14px; }
+.photo-step {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid #646879;
+  border-radius: 50%;
+  color: #f4f4fb;
+  background: #282b36eb;
+  font-size: 20px;
+}
+.photo-step:hover { background: #48465d; }
+.photo-previous { left: 16px; }
+.photo-next { right: 16px; }
+.photo-filmstrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 20px 6px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  border-top: 1px solid #353844;
+  background: #252730;
+  scrollbar-color: #656879 #252730;
+  scrollbar-width: thin;
+}
+.photo-strip-frame {
+  position: relative;
+  flex: 0 0 88px;
+  width: 88px;
+  height: 65px;
+  padding: 2px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  color: #eceef6;
+  background: #1a1c23;
+}
+.photo-strip-frame img { border-radius: 2px; }
+.photo-strip-frame:hover { border-color: #747991; }
+.photo-strip-frame[aria-current="true"] { border-color: #b0a8ff; background: #4e4781; }
+.photo-strip-frame span {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #14151de8;
+  font: 11px ui-monospace, Consolas, monospace;
+}
+.photo-footer { min-height: 38px; padding-block: 7px; border-top: 1px solid #353844; }
+.photo-file, .photo-readout { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; }
+.photo-file span, .photo-readout { color: #c3c6d5; }
+.photo-file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.photo-readout { flex-shrink: 0; }
+.photo-zoom-value { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-height: 640px) {
+  .photo-strip-frame { flex-basis: 75px; width: 75px; height: 54px; }
+}

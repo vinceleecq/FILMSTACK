@@ -1,0 +1,148 @@
+.archive-map {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--gutter) 10px;
+}
+.archive-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(225px, 25vw, 335px);
+  flex: 1;
+  min-height: 0;
+  gap: 14px;
+}
+.archive-map-surface.map-surface { min-height: 0; height: 100%; border-radius: var(--card); }
+.archive-map-surface .map-controls { z-index: 2; }
+.archive-map-markers { position: absolute; inset: 0; pointer-events: none; }
+.archive-map-pin {
+  position: absolute;
+  pointer-events: auto;
+  display: grid;
+  justify-items: center;
+  max-width: 145px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.archive-map-pin:hover, .archive-map-pin[aria-pressed="true"], .archive-map-pin:focus-visible { z-index: 1; }
+.archive-map-pin-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 63px;
+  height: 46px;
+  overflow: hidden;
+  border: 2px solid white;
+  border-radius: 9px;
+  background: var(--tint);
+  box-shadow: 0 2px 9px #2e3e5860;
+}
+.archive-map-pin-cover .film-mark { width: 29px; height: 29px; }
+.archive-map-pin[aria-pressed="true"] .archive-map-pin-cover { border-color: var(--accent); }
+.archive-map-pin-count {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  min-width: 19px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: #20263cec;
+  color: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.archive-map-pin-label {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 2px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 650;
+  box-shadow: var(--shadow);
+}
+.archive-map-pin[aria-pressed="true"] .archive-map-pin-label { background: var(--accent); color: white; }
+.archive-map-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--card);
+  background: var(--white);
+}
+.archive-map-side-header { padding: 15px; border-bottom: 1px solid var(--line); }
+.archive-map-side-header h2 { font-size: 18px; overflow-wrap: anywhere; }
+.archive-map-side-header p { margin-top: 5px; color: var(--muted); font-size: 12px; }
+.archive-map-side-header .button { padding: 0; min-height: 25px; margin-top: 5px; color: var(--accent); }
+.archive-map-list { flex: 1; min-height: 0; overflow: auto; padding: 7px; }
+.archive-map-list section + section { margin-top: 11px; }
+.archive-map-list h3 { padding: 7px 8px 4px; font-size: 13px; }
+.archive-map-place, .archive-map-roll {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 37px;
+  padding: 6px 8px;
+  text-align: start;
+  border: 0;
+  border-radius: 8px;
+  background: white;
+  font-size: 13px;
+}
+.archive-map-place:hover, .archive-map-roll:hover { background: var(--tint); }
+.archive-map-place:focus-visible, .archive-map-roll:focus-visible { outline-offset: -2px; }
+.archive-map-place strong { flex: 1; overflow-wrap: anywhere; }
+.archive-map-place span { flex: none; color: var(--muted); }
+.archive-map-roll-cover {
+  display: grid;
+  place-items: center;
+  flex: 0 0 51px;
+  height: 39px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #edf0fa;
+}
+.archive-map-roll-cover .film-mark { width: 28px; height: 28px; }
+.archive-map-roll-text { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.archive-map-roll-text strong, .archive-map-roll-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.archive-map-roll-text small, .archive-map-roll-next { color: var(--muted); }
+.archive-map-side-footer, .archive-map-empty { padding: 12px 14px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.archive-map-side-footer { border-top: 1px solid var(--line); }
+.roll-map-link {
+  display: block;
+  padding: 4px 3px;
+  margin: 1px 0 0 -3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+}
+.roll-map-link:hover { background: var(--tint); }
+.view-map::before {
+  content: "";
+  position: absolute;
+  inset: 1px 2px 2px 2px;
+  border: 1px solid currentColor;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+}
+.view-map::after {
+  content: "";
+  position: absolute;
+  inset: 4px 4.5px 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
