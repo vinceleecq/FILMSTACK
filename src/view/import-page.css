@@ -12,9 +12,9 @@
   gap: 16px;
   margin-bottom: 15px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
-.ingest-context > span { color: var(--ink); font-weight: 650; flex: none; }
+.ingest-context > span { color: var(--ink); font-weight: var(--weight-semibold); flex: none; }
 .ingest-context > div { text-align: end; overflow-wrap: anywhere; }
 .ingest-context strong { margin-inline-start: 9px; color: var(--ink); }
 .ingest-card {
@@ -24,19 +24,18 @@
   border-radius: 20px;
   background: var(--white);
   box-shadow: var(--shadow);
-  animation: ingest-appear 180ms ease-out both;
 }
 .ingest-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
 .ingest-card h1 {
   width: fit-content;
-  font-size: clamp(29px, 4vw, 46px);
-  line-height: 1.15;
+  font-size: var(--text-large-title);
+  font-weight: var(--weight-bold);
   letter-spacing: -.035em;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .ingest-card h1:focus { outline: none; }
-.ingest-card-header p { margin-top: 10px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.ingest-card-header p { margin-top: 10px; font-size: var(--text-body); color: var(--muted); overflow-wrap: anywhere; }
 .ingest-status {
   display: grid;
   place-items: center;
@@ -45,8 +44,8 @@
   border-radius: 15px;
   background: var(--tint);
   color: var(--accent);
-  font-size: 23px;
-  font-weight: 750;
+  font-size: var(--text-title-1);
+  font-weight: var(--weight-bold);
 }
 .ingest-attention { background: #fbefdf; color: #88521f; }
 .ingest-meter { margin-top: clamp(22px, 5vh, 49px); }
@@ -57,10 +56,10 @@
   gap: 15px;
   margin-bottom: 9px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
 }
-.ingest-meter-label > div strong { color: var(--ink); font-size: 26px; }
+.ingest-meter-label > div strong { color: var(--ink); font-size: var(--text-large-title); }
 .ingest-meter-label > strong { color: var(--accent); }
 .ingest-progress {
   appearance: none;
@@ -86,10 +85,10 @@
   margin-top: 11px;
   min-height: 19px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .ingest-current span { flex: none; }
-.ingest-current strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+.ingest-current strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-medium); }
 .ingest-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -105,23 +104,16 @@
   min-width: 0;
 }
 .ingest-stats > div + div { border-inline-start: 1px solid var(--line); }
-.ingest-stats dt { margin: 0; font-size: 12px; }
-.ingest-stats dd { order: -1; font-size: 25px; font-variant-numeric: tabular-nums; }
-.ingest-detail, .ingest-failures { margin-top: 14px; font-size: 13px; overflow-wrap: anywhere; }
+.ingest-stats dt { margin: 0; font-size: var(--text-callout); }
+.ingest-stats dd { order: -1; font-size: var(--text-large-title); font-variant-numeric: tabular-nums; }
+.ingest-detail, .ingest-failures { margin-top: 14px; font-size: var(--text-body); overflow-wrap: anywhere; }
 .ingest-detail:not(.error), .ingest-failures { color: var(--muted); }
 .ingest-failures summary { width: fit-content; color: var(--ink); cursor: pointer; }
 .ingest-failures ul { margin: 7px 0 0; max-height: 145px; overflow: auto; padding-inline-start: 20px; }
 .ingest-failures li + li { margin-top: 4px; }
 .ingest-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
-.ingest-actions .button { min-height: 41px; }
 .ingest-stop { color: var(--muted); }
-@keyframes ingest-appear {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: none; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .ingest-card { animation: none; }
   .ingest-progress::-webkit-progress-value { transition: none; }
 }
-.app[data-reduce-motion="true"] .ingest-card { animation: none; }
 .app[data-reduce-motion="true"] .ingest-progress::-webkit-progress-value { transition: none; }

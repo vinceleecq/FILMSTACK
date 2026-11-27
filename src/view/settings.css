@@ -5,8 +5,6 @@
   padding: 0 var(--gutter) 10px;
 }
 .app-utility .settings-trigger {
-  width: 38px;
-  padding: 0;
   color: var(--muted);
 }
 .app-utility .settings-trigger:hover { color: var(--accent); }
@@ -19,7 +17,7 @@
 .dialog-settings > .dialog-header, .dialog-settings > .dialog-footer { flex: none; }
 .settings-layout {
   display: grid;
-  grid-template-columns: 166px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr);
   min-height: 315px;
   overflow: auto;
 }
@@ -36,26 +34,26 @@
   display: flex;
   gap: 9px;
   align-items: center;
-  padding: 9px 10px;
-  min-height: 39px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  padding: 6px var(--button-padding);
+  min-height: var(--button-height);
+  border: var(--button-border-width) solid transparent;
+  border-radius: var(--button-radius);
   background: transparent;
   text-align: left;
-  font-size: 13px;
-  font-weight: 620;
+  font-size: var(--button-font-size);
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
-.settings-navigation button:hover { background: #eff1f9; }
+.settings-navigation button:hover:not([aria-pressed="true"]) { background: #e2e6ea; }
 .settings-navigation button[aria-pressed="true"] {
   background: var(--tint);
-  border-color: #dde1ff;
+  border-color: var(--selection-line);
   color: var(--accent);
 }
-.settings-group-icon { width: 18px; text-align: center; font-size: 15px; line-height: 1; }
+.settings-group-icon { width: 18px; text-align: center; font-size: var(--text-title-3); line-height: 1; }
 .settings-content { min-width: 0; padding: 24px; }
 .settings-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
-.settings-fields h3 { font-size: 18px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+.settings-fields h3 { font-size: var(--text-title-2); padding-bottom: 13px; border-bottom: 1px solid var(--line); }
 .setting-row {
   display: flex;
   align-items: center;
@@ -65,7 +63,7 @@
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-.setting-row strong, .settings-directory strong { display: block; font-size: 14px; }
+.setting-row strong, .settings-directory strong { display: block; font-size: var(--text-body); }
 .setting-row small, .settings-directory small {
   display: block;
   margin-top: 4px;
@@ -75,15 +73,24 @@
 .setting-row select {
   flex: none;
   min-width: 136px;
-  min-height: 36px;
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  min-height: var(--button-height);
+  padding: 6px 16px;
+  border: var(--button-border-width) solid var(--line);
+  border-radius: var(--button-radius);
   color: var(--ink);
   background: var(--white);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .setting-row input { width: 17px; height: 17px; flex: none; accent-color: var(--accent); }
+.setting-slider { display: flex; align-items: center; flex: none; gap: 8px; }
+.setting-slider input[type="range"] { width: clamp(100px, 16vw, 160px); height: 28px; margin: 0; }
+.setting-slider > span {
+  min-width: 4ch;
+  color: var(--muted);
+  font-size: var(--text-callout);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
 .settings-directory { padding-block: 14px; }
 .settings-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .settings-directory p {
@@ -92,13 +99,14 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8f9fd;
-  font-size: 12px;
+  font-size: var(--text-callout);
   overflow-wrap: anywhere;
   user-select: text;
 }
 .settings-about { display: flex; align-items: center; gap: 11px; margin-top: 18px; }
-.settings-about strong { font-size: 16px; }
-.settings-about p, .settings-about-note { font-size: 13px; color: var(--muted); }
+.settings-about .app-icon { width: 40px; height: 40px; }
+.settings-about strong { font-size: var(--text-title-3); }
+.settings-about p, .settings-about-note { font-size: var(--text-body); color: var(--muted); }
 .settings-about p { margin-top: 3px; }
 .settings-about-note, .settings-error, .settings-load-error button { margin-top: 12px; }
 .dialog-settings > .settings-footer { justify-content: space-between; }

@@ -5,7 +5,6 @@ import { failure, Modal, rollNumber, thumbUrl } from './components';
 
 const variants = ['胶片条', '接触印相'] as const;
 type Variant = (typeof variants)[number];
-const sheetFonts = 'system-ui, "Microsoft YaHei", "PingFang SC", sans-serif';
 
 function loadPhoto(id: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
@@ -32,6 +31,9 @@ async function drawSheet(canvas: HTMLCanvasElement, roll: Roll, photos: Photo[],
   canvas.height = Math.floor(height * scale);
   const context = canvas.getContext('2d', { alpha: false });
   if (!context) throw new Error('无法生成索引图。');
+  const typography = getComputedStyle(canvas);
+  const sheetFonts = typography.fontFamily;
+  const frameFonts = typography.getPropertyValue('--font-mono');
   context.scale(scale, scale);
   context.imageSmoothingQuality = 'high';
   const contact = style === '接触印相';
@@ -88,7 +90,7 @@ async function drawSheet(canvas: HTMLCanvasElement, roll: Roll, photos: Photo[],
         context.fillText('照片无法读取', x + 19, y + cellHeight / 2);
       }
       context.fillStyle = secondary;
-      context.font = `600 23px ${sheetFonts}`;
+      context.font = `600 23px ${frameFonts}`;
       context.fillText(String(frame + 1).padStart(2, '0'), x + 3, y + cellHeight + 34);
     });
   }

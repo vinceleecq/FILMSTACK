@@ -44,11 +44,18 @@ export interface DeletedRoll extends Roll {
 }
 
 export type ImportMode = 'copy' | 'reference';
+export type PhotoRating = 0 | 1 | 2 | 3 | 4 | 5;
+
+export function isPhotoRating(value: unknown): value is PhotoRating {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 5;
+}
+
 export interface Photo {
   id: string;
   filename: string;
   position: number;
   mode: ImportMode;
+  rating: PhotoRating;
 }
 
 export interface PhotoInfo {
@@ -95,6 +102,8 @@ export interface FilmStackApi {
   listGear(): Promise<GearCamera[]>;
   addCamera(draft: GearCameraDraft): Promise<GearCamera>;
   addLens(camera: string, name: string): Promise<GearCamera>;
+  deleteCamera(camera: string): Promise<void>;
+  deleteLens(camera: string, lens: string): Promise<void>;
   chooseCameraCover(camera: string): Promise<GearCamera | null>;
   listRolls(): Promise<Roll[]>;
   saveRoll(id: string | null, draft: RollDraft): Promise<Roll>;
@@ -104,6 +113,7 @@ export interface FilmStackApi {
   listPhotos(roll: string): Promise<Photo[]>;
   photoInfo(photo: string): Promise<PhotoInfo | null>;
   setCover(roll: string, photo: string): Promise<void>;
+  setPhotoRating(roll: string, photo: string, rating: PhotoRating): Promise<void>;
   movePhoto(roll: string, photo: string, direction: -1 | 1): Promise<void>;
   selectSource(kind: 'folder' | 'files'): Promise<Manifest | null>;
   importPhotos(roll: string, manifest: string, groups: string[], mode: ImportMode): Promise<ImportReport>;

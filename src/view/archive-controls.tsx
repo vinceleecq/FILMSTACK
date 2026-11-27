@@ -87,7 +87,7 @@ export function ArchiveControls({ sort, ascending, activeFilters, setSort, rever
     <select className="button archive-sort" aria-label="排序依据" value={sort} onChange={event => setSort(event.target.value as SortField)}>
       {Object.entries(sortLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </select>
-    <button type="button" className="button archive-sort-direction" aria-label={direction} title={direction}
+    <button type="button" className="button icon-button archive-sort-direction" aria-label={direction} title={direction}
       onClick={reverse}>{ascending ? '↑' : '↓'}</button>
     <button type="button" className="button archive-filter-toggle" aria-label="筛选胶卷" aria-haspopup="dialog"
       data-active={activeFilters > 0} onClick={openFilters}>

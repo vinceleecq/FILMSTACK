@@ -51,7 +51,7 @@
   border-radius: 5px;
   background: #20263cec;
   color: #fff;
-  font-size: 11px;
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
 }
 .archive-map-pin-label {
@@ -65,8 +65,8 @@
   border-radius: 5px;
   background: #fff;
   color: var(--ink);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
   box-shadow: var(--shadow);
 }
 .archive-map-pin[aria-pressed="true"] .archive-map-pin-label { background: var(--accent); color: white; }
@@ -81,12 +81,12 @@
   background: var(--white);
 }
 .archive-map-side-header { padding: 15px; border-bottom: 1px solid var(--line); }
-.archive-map-side-header h2 { font-size: 18px; overflow-wrap: anywhere; }
-.archive-map-side-header p { margin-top: 5px; color: var(--muted); font-size: 12px; }
-.archive-map-side-header .button { padding: 0; min-height: 25px; margin-top: 5px; color: var(--accent); }
+.archive-map-side-header h2 { font-size: var(--text-title-2); overflow-wrap: anywhere; }
+.archive-map-side-header p { margin-top: 5px; color: var(--muted); font-size: var(--text-callout); }
+.archive-map-side-header .button { margin-top: 5px; color: var(--accent); }
 .archive-map-list { flex: 1; min-height: 0; overflow: auto; padding: 7px; }
 .archive-map-list section + section { margin-top: 11px; }
-.archive-map-list h3 { padding: 7px 8px 4px; font-size: 13px; }
+.archive-map-list h3 { padding: 7px 8px 4px; font-size: var(--text-body); }
 .archive-map-place, .archive-map-roll {
   display: flex;
   align-items: center;
@@ -98,7 +98,7 @@
   border: 0;
   border-radius: 8px;
   background: white;
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .archive-map-place:hover, .archive-map-roll:hover { background: var(--tint); }
 .archive-map-place:focus-visible, .archive-map-roll:focus-visible { outline-offset: -2px; }
@@ -117,7 +117,7 @@
 .archive-map-roll-text { display: grid; flex: 1; min-width: 0; gap: 3px; }
 .archive-map-roll-text strong, .archive-map-roll-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-map-roll-text small, .archive-map-roll-next { color: var(--muted); }
-.archive-map-side-footer, .archive-map-empty { padding: 12px 14px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.archive-map-side-footer, .archive-map-empty { padding: 12px 14px; color: var(--muted); font-size: var(--text-body); line-height: 1.6; }
 .archive-map-side-footer { border-top: 1px solid var(--line); }
 .roll-map-link {
   display: block;
@@ -127,8 +127,8 @@
   border-radius: 4px;
   background: transparent;
   color: var(--accent);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
 }
 .roll-map-link:hover { background: var(--tint); }
 .view-map::before {

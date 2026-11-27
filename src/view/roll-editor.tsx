@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { emptyDraft, formatCoordinates, formats, type Roll, type RollDraft } from '../shared/library';
 import { failure, Modal, rollNumber } from './components';
-import { brandShortcuts, stockCategory, stockCoverUrl, stocks, type FilmCategory } from './film-stocks';
+import { fadeDialogClose } from './view-motion';
+import { brandShortcuts, filterStocks, findStock, stockCoverUrl, stocks, type FilmCategory } from './film-stocks';
 import { StockFilters } from './stock-filters';
 import { GearLibrary } from './gear-library';
 
@@ -43,23 +44,15 @@ function StockPicker({ rolls, selected, close, choose }: {
   const [category, setCategory] = useState<FilmCategory>('全部');
   const [brandFilter, setBrandFilter] = useState('');
   const [customEntry, setCustomEntry] = useState<string | null>(null);
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const known = new Set(stocks.map(stock => stock.name.toLocaleLowerCase()));
-  const custom = [...new Set([...rolls.map(roll => roll.stock), selected].filter(value => value && !known.has(value.toLocaleLowerCase())))];
+  const custom = [...new Set([...rolls.map(roll => roll.stock), selected].filter(value => value && !findStock(value)))];
   const catalog = [...stocks, ...custom.map(name => ({ name, model: name, brand: '自定义', type: '自定义', iso: null, cover: null }))];
   const moreBrands = [...new Set(catalog.map(stock => stock.brand))]
     .filter(brand => !brandShortcuts.has(brand)).sort((a, b) => a.localeCompare(b, 'en'));
-  const results = catalog.filter(stock => {
-    const type = stockCategory(stock.type);
-    const brandAlias = brandShortcuts.get(stock.brand) ?? '';
-    const matches = `${stock.name} ${brandAlias} ${stock.type}${stock.iso ? ` ISO ${stock.iso}` : ''}`.toLocaleLowerCase();
-    return (!brandFilter || brandFilter === stock.brand) &&
-      (category === '全部' || category === type) && terms.every(term => matches.includes(term));
-  });
+  const results = filterStocks(catalog, query, category, brandFilter);
   const brands = [...new Set(results.map(stock => stock.brand))].sort((a, b) =>
     (primaryBrandOrder.get(a) ?? 2) - (primaryBrandOrder.get(b) ?? 2) || a.localeCompare(b, 'en'));
   const name = customEntry?.trim() ?? '';
-  const matching = catalog.find(stock => stock.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  const matching = findStock(name) ?? catalog.find(stock => stock.name.toLocaleLowerCase() === name.toLocaleLowerCase());
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => { list.current?.scrollTo(0, 0); }, [brandFilter, category, query]);
@@ -122,8 +115,8 @@ function StockPicker({ rolls, selected, close, choose }: {
   </Modal>;
 }
 
-export function RollEditor({ roll, rolls, close, saved }: {
-  roll: Roll | null; rolls: Roll[]; close(): void; saved(roll: Roll, startImport: boolean): void;
+export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档案' }: {
+  roll: Roll | null; rolls: Roll[]; close(): void; saved(roll: Roll, startImport: boolean): void; backLabel?: string;
 }) {
   const [draft, setDraft] = useState<RollDraft>(() => roll ?? { ...emptyDraft });
   const [step, setStep] = useState(0);
@@ -160,18 +153,20 @@ export function RollEditor({ roll, rolls, close, saved }: {
   }
 
   function closePicker() {
-    setPicker(false);
+    fadeDialogClose(() => setPicker(false));
   }
 
   function selectStock(value: string) {
-    setDraft(previous => {
-      const former = stocks.find(stock => stock.name === previous.stock);
-      const selected = stocks.find(stock => stock.name === value);
-      const process = !previous.process || previous.process === former?.process ? selected?.process ?? '' : previous.process;
-      return { ...previous, stock: value, process };
+    fadeDialogClose(() => {
+      setDraft(previous => {
+        const former = findStock(previous.stock);
+        const selected = findStock(value);
+        const process = !previous.process || previous.process === former?.process ? selected?.process ?? '' : previous.process;
+        return { ...previous, stock: value, process };
+      });
+      setError('');
+      setPicker(false);
     });
-    setError('');
-    closePicker();
   }
 
   function remember(key: FavoriteKey) {
@@ -254,7 +249,7 @@ export function RollEditor({ roll, rolls, close, saved }: {
     }
   }
 
-  const chosenStock = stocks.find(stock => stock.name === draft.stock);
+  const chosenStock = findStock(draft.stock);
   const displayName = draft.name.trim() || `${draft.stock.trim()} · ${draft.shotStart || draft.shotEnd || '新卷'}`;
   const summary: [string, string][] = [
     ['卷名', displayName], ['画幅', draft.format], ['片边', draft.sprockets ? '显示齿孔' : '普通片边'],
@@ -268,7 +263,7 @@ export function RollEditor({ roll, rolls, close, saved }: {
   return <main ref={page} className="registration" aria-labelledby="registration-title">
     <header className="registration-head">
       <button type="button" className="button quiet registration-back" onClick={close} disabled={saving}>
-        <span aria-hidden="true">←</span> 返回档案
+        <span aria-hidden="true">←</span> {backLabel}
       </button>
       <div>
         <h1 id="registration-title">{roll ? '编辑胶卷档案' : '新建胶卷'}</h1>
@@ -368,17 +363,17 @@ export function RollEditor({ roll, rolls, close, saved }: {
       </form>
     </div>
     {picker && <StockPicker selected={draft.stock} rolls={rolls} close={closePicker} choose={selectStock} />}
-    {gearMode && <GearLibrary mode={gearMode} initialCamera={draft.camera} close={() => setGearMode(undefined)}
-      pick={(camera, lens) => {
+    {gearMode && <GearLibrary mode={gearMode} initialCamera={draft.camera} close={() => fadeDialogClose(() => setGearMode(undefined))}
+      pick={(camera, lens) => fadeDialogClose(() => {
         setDraft(previous => ({ ...previous, camera: camera.name, lens: lens ?? previous.lens }));
         setGearMode(undefined);
-      }} />}
+      })} />}
     {mapOpen && <Suspense fallback={<p className="map-loading" role="status">正在打开离线地图…</p>}>
-      <LocationPicker initial={draft.coordinates} location={draft.location} close={() => setMapOpen(false)}
-        choose={(coordinates, location) => {
+      <LocationPicker initial={draft.coordinates} location={draft.location} close={() => fadeDialogClose(() => setMapOpen(false))}
+        choose={(coordinates, location) => fadeDialogClose(() => {
           setDraft(previous => ({ ...previous, coordinates, location }));
           setMapOpen(false);
-        }} />
+        })} />
     </Suspense>}
   </main>;
 }

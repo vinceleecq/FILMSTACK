@@ -10,16 +10,18 @@
     "start": "electron .",
     "dev": "npm run build && electron .",
     "package:win": "npm run build && electron-builder --win --x64 --dir --publish never",
+    "package:win:preview": "npm run package:win -- --config.directories.output=release/previews/current",
     "package:mac": "npm run build && electron-builder --mac --dir --publish never"
   },
   "build": {
     "appId": "app.filmstack.desktop",
     "productName": "FILMSTACK",
+    "icon": "public/filmstack-icon.png",
     "directories": { "output": "release" },
     "files": ["dist/**/*"],
     "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
-    "win": { "signExecutable": false },
+    "win": { "icon": "build/filmstack.ico", "signExecutable": false },
     "mac": { "category": "public.app-category.photography" }
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { productName } from '../shared/branding';
-import { defaultPreferences, type Preferences, type SettingsInfo } from '../shared/preferences';
+import { productIcon, productName } from '../shared/branding';
+import { defaultPreferences, maxWindowTransparency, type Preferences, type SettingsInfo } from '../shared/preferences';
 import { failure, Modal } from './components';
 import './settings.css';
 
@@ -13,6 +13,8 @@ const groups = [
 
 interface SettingsProps {
   info?: SettingsInfo;
+  draft?: Preferences;
+  setDraft(draft: Preferences): void;
   loadError: string;
   retry(): void;
   close(): void;
@@ -26,9 +28,8 @@ function SettingRow({ title, hint, children }: { title: string; hint: string; ch
   </label>;
 }
 
-export function SettingsDialog({ info, loadError, retry, close, saved }: SettingsProps) {
+export function SettingsDialog({ info, draft, setDraft, loadError, retry, close, saved }: SettingsProps) {
   const [group, setGroup] = useState<(typeof groups)[number]['id']>('general');
-  const [draft, setDraft] = useState<Preferences>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const preferences = draft ?? info?.preferences;
@@ -78,7 +79,15 @@ export function SettingsDialog({ info, loadError, retry, close, saved }: Setting
                 <option value="map">地图</option>
               </select>
             </SettingRow>
-            <SettingRow title="减少界面动效" hint="关闭缩略图悬停放大和导入过渡。系统的减弱动效偏好也会生效。">
+            <SettingRow title="背景透明度" hint="调节窗口聚焦时工作区背后磨砂底色的透明度。">
+              <span className="setting-slider">
+                <input type="range" aria-label="背景透明度" aria-valuetext={`${preferences.windowTransparency}%`}
+                  min={0} max={maxWindowTransparency} value={preferences.windowTransparency}
+                  onChange={event => change('windowTransparency', event.target.valueAsNumber)} />
+                <span aria-hidden="true">{preferences.windowTransparency}%</span>
+              </span>
+            </SettingRow>
+            <SettingRow title="减少界面动效" hint="关闭页面、弹窗和悬停的过渡动画。也遵循系统设置。">
               <input aria-label="减少界面动效" type="checkbox" role="switch" checked={preferences.reduceMotion}
                 onChange={event => change('reduceMotion', event.target.checked)} />
             </SettingRow>
@@ -121,7 +130,7 @@ export function SettingsDialog({ info, loadError, retry, close, saved }: Setting
           {group === 'about' && <>
             <h3>关于</h3>
             <div className="settings-about">
-              <span className="film-mark" aria-hidden="true"><i /><i /></span>
+              <img className="app-icon" src={import.meta.env.BASE_URL + productIcon} alt="" draggable={false} />
               <div><strong>{productName}</strong><p>版本 {info.version}</p></div>
             </div>
             <p className="settings-about-note">本地胶卷档案与索引图工具，离线使用，无需账号。</p>

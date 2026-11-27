@@ -1,23 +1,30 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { productName } from '../shared/branding';
-import type { Coordinates, FilmStackApi, Photo, Roll } from '../shared/library';
-import { defaultPreferences, type SettingsInfo } from '../shared/preferences';
+import { productIcon, productName } from '../shared/branding';
+import type { Coordinates, FilmStackApi, Photo, PhotoRating, Roll } from '../shared/library';
+import { defaultPreferences, type Preferences, type SettingsInfo } from '../shared/preferences';
 import { failure, ImportDialog, RollLocation, rollNumber, Thumbnail, type ImportSelection } from './components';
 import { ImportPage } from './import-page';
 import { RollEditor } from './roll-editor';
 import { RollViewer } from './roll-viewer';
 import { DeleteRollDialog, RecentlyDeletedDialog } from './roll-removal';
 import { GearLibrary } from './gear-library';
+import { FilmLibrary } from './film-library';
 import { SettingsDialog } from './settings';
 import { findStock, stockCoverUrl, stockKey } from './film-stocks';
 import { IndexDialog } from './index-sheet';
 import { cityZoom, locationKey, worldView, type MapView } from './map-geometry';
 import { ArchiveControls, ArchiveFilterDialog, archiveFilterCount, emptyArchiveFilters, filteredRolls, rowDate, sortLabels, type SortField } from './archive-controls';
+import { fadeDialogClose, slideScreen } from './view-motion';
+import { matchesRating, RatingBadge, RatingControl, RatingFilterControl, ratingLabel, ratingShortcut, type RatingFilter } from './photo-rating';
+import './typography.css';
 import './style.css';
 import './photo-viewer.css';
 import './import-page.css';
 import './archive-map.css';
+import './mac-appearance.css';
+import './photo-rating.css';
+import './view-motion.css';
 
 declare global {
   interface Window { filmstack: FilmStackApi }
@@ -28,6 +35,7 @@ const LocationPicker = lazy(() => import('./location-picker'));
 
 type Panel = 'new' | 'edit' | 'import' | 'index' | 'locate' | 'filters' | 'delete' | 'deleted' | 'gear' | 'settings';
 type View = SettingsInfo['preferences']['startupView'] | 'viewer';
+const archiveViewOrder = { workbench: 0, wall: 1, map: 2 };
 
 function ArchiveApp() {
   const [rolls, setRolls] = useState<Roll[]>([]);
@@ -35,10 +43,15 @@ function ArchiveApp() {
   const [collection, setCollection] = useState<{ roll: string; revision: number; photos: Photo[] }>();
   const [activeFrame, setActiveFrame] = useState<string>();
   const [viewerFrame, setViewerFrame] = useState<string>();
+  const [ratingFilterSelection, setRatingFilterSelection] = useState<{ roll: string; filter: RatingFilter }>();
+  const [ratingError, setRatingError] = useState<{ roll: string; message: string }>();
   const [revision, setRevision] = useState(0);
   const [query, setQuery] = useState('');
   const [activeView, setView] = useState<View>();
+  const [filmLibraryOpen, setFilmLibraryOpen] = useState(false);
+  const filmLibraryTrigger = useRef<HTMLButtonElement>(null);
   const [settings, setSettings] = useState<SettingsInfo>();
+  const [settingsDraft, setSettingsDraft] = useState<Preferences>();
   const [settingsError, setSettingsError] = useState('');
   const [viewerOrigin, setViewerOrigin] = useState<'workbench' | 'map'>('workbench');
   const [mapViewport, setMapViewport] = useState<MapView>(worldView);
@@ -54,6 +67,7 @@ function ArchiveApp() {
   const [changingFrame, setChangingFrame] = useState(false);
 
   const preferences = settings?.preferences ?? defaultPreferences;
+  const windowTransparency = settingsDraft?.windowTransparency ?? preferences.windowTransparency;
   const view = activeView ?? preferences.startupView;
   const searchTerm = stockKey(query);
   const activeFilters = archiveFilterCount(filters);
@@ -63,12 +77,16 @@ function ArchiveApp() {
   const current = (view === 'viewer' ? rolls : visible).find(roll => roll.id === selected) ?? visible[0];
   const id = current?.id;
   const photos = collection?.roll === id && collection?.revision === revision ? collection.photos : [];
+  const ratingFilter = ratingFilterSelection && ratingFilterSelection.roll === id ? ratingFilterSelection.filter : 'all';
+  const visibleFrames = useMemo(() => photos.flatMap((photo, index) =>
+    matchesRating(photo, ratingFilter) ? [{ photo, number: index + 1 }] : []), [photos, ratingFilter]);
+  const ratingMessage = ratingError && ratingError.roll === id ? ratingError.message : undefined;
   const framesPerStrip = 6;
-  const strips = Array.from({ length: Math.ceil(photos.length / framesPerStrip) }, (_, row) => {
+  const strips = Array.from({ length: Math.ceil(visibleFrames.length / framesPerStrip) }, (_, row) => {
     const start = row * framesPerStrip;
-    return { start, frames: photos.slice(start, start + framesPerStrip) };
+    return { start, frames: visibleFrames.slice(start, start + framesPerStrip) };
   });
-  const selectedPhoto = photos.find(photo => photo.id === activeFrame);
+  const selectedPhoto = visibleFrames.find(({ photo }) => photo.id === activeFrame)?.photo;
   const frameIndex = photos.findIndex(photo => photo.id === activeFrame);
   const cover = current?.coverId ?? current?.firstPhotoId;
   const stockCover = current && findStock(current.stock)?.cover;
@@ -99,40 +117,85 @@ function ArchiveApp() {
     void reload();
   }, []);
   useEffect(() => {
-    if (!id || view === 'wall' || view === 'map') return;
+    if (!id || filmLibraryOpen || view === 'wall' || view === 'map') return;
     let ignore = false;
     window.filmstack.listPhotos(id).then(items => {
       if (!ignore) setCollection({ roll: id, revision, photos: items });
     }).catch(error => { if (!ignore) setLoadError(failure(error)); });
     return () => { ignore = true; };
-  }, [id, revision, view]);
+  }, [id, revision, view, filmLibraryOpen]);
 
   function pickRoll(roll: Roll) {
     setSelected(roll.id);
     setActiveFrame(undefined);
+    setRatingFilterSelection(previous => previous?.roll === roll.id ? previous : undefined);
     setNotice('');
   }
 
-  function openViewer(roll: Roll, origin: 'workbench' | 'map' = 'workbench') {
+  function selectViewer(roll: Roll, origin: 'workbench' | 'map') {
     pickRoll(roll);
     setViewerFrame(undefined);
     setViewerOrigin(origin);
     setView('viewer');
   }
 
+  function openViewer(roll: Roll, origin: 'workbench' | 'map' = 'workbench') {
+    slideScreen(() => selectViewer(roll, origin));
+  }
+
   function openRollLocation(roll: Roll) {
-    if (!roll.coordinates) {
+    const { coordinates } = roll;
+    if (!coordinates) {
       setPanel('locate');
       return;
     }
-    setQuery('');
-    setMapViewport({ ...roll.coordinates, zoom: cityZoom });
-    setMapSelection([locationKey(roll.coordinates)]);
-    setView('map');
+    const update = () => {
+      setQuery('');
+      setMapViewport({ ...coordinates, zoom: cityZoom });
+      setMapSelection([locationKey(coordinates)]);
+      setView('map');
+    };
+    if (view === 'map') update();
+    else slideScreen(update);
+  }
+
+  function changeArchiveView(destination: Exclude<View, 'viewer'>) {
+    const direction = view === destination ? 'same' :
+      view !== 'viewer' && archiveViewOrder[destination] < archiveViewOrder[view] ? 'backward' : 'forward';
+    slideScreen(() => setView(destination), direction);
+  }
+
+  function openEditor(destination: 'new' | 'edit') {
+    slideScreen(() => setPanel(destination));
+  }
+
+  function closeFilmLibrary() {
+    slideScreen(() => {
+      setFilmLibraryOpen(false);
+      filmLibraryTrigger.current?.focus();
+    }, 'backward');
+  }
+
+  function dismissPanel() {
+    fadeDialogClose(() => {
+      if (panel === 'settings') setSettingsDraft(undefined);
+      setPanel(undefined);
+    });
+  }
+
+  function savePreferences(info: SettingsInfo) {
+    const update = () => {
+      setView(view);
+      setSettings(info);
+      setSettingsDraft(undefined);
+      setPanel(undefined);
+    };
+    if (info.preferences.reduceMotion) update();
+    else fadeDialogClose(update);
   }
 
   async function saveLocation(roll: Roll, coordinates: Coordinates, location: string) {
-    setPanel(undefined);
+    dismissPanel();
     try {
       const saved = await window.filmstack.saveRoll(roll.id, { ...roll, location, coordinates });
       setRolls(previous => previous.map(item => item.id === saved.id ? saved : item));
@@ -144,39 +207,48 @@ function ArchiveApp() {
   }
 
   function saveRoll(roll: Roll, startImport: boolean) {
-    setQuery('');
-    if (panel === 'new' || startImport) setFilters(emptyArchiveFilters);
-    setRolls(previous => [...previous.filter(item => item.id !== roll.id), roll]);
-    pickRoll(roll);
-    if (panel === 'new' && view === 'viewer') setView('workbench');
-    setPanel(startImport ? 'import' : undefined);
-    void reload();
+    slideScreen(() => {
+      setQuery('');
+      if (panel === 'new' || startImport) setFilters(emptyArchiveFilters);
+      setRolls(previous => [...previous.filter(item => item.id !== roll.id), roll]);
+      pickRoll(roll);
+      if (panel === 'new' && (view === 'viewer' || filmLibraryOpen)) setView('workbench');
+      setFilmLibraryOpen(false);
+      setPanel(startImport ? 'import' : undefined);
+      void reload();
+    }, 'backward');
   }
 
   function startImport(selection: ImportSelection) {
     if (!current || importTask) return;
-    setPanel(undefined);
-    setImportTask({ roll: current, selection });
+    slideScreen(() => {
+      setPanel(undefined);
+      setImportTask({ roll: current, selection });
+    });
   }
 
   function finishImport(destination: 'roll' | 'import' | 'archive') {
     if (!importTask) return;
-    setImportTask(undefined);
-    if (destination === 'roll') openViewer(importTask.roll, view === 'viewer' ? viewerOrigin : 'workbench');
-    if (destination === 'archive') setView('workbench');
-    setPanel(destination === 'import' ? 'import' : undefined);
-    void reload();
+    slideScreen(() => {
+      setImportTask(undefined);
+      if (destination === 'roll') selectViewer(importTask.roll, view === 'viewer' ? viewerOrigin : 'workbench');
+      if (destination === 'archive') setView('workbench');
+      setPanel(destination === 'import' ? 'import' : undefined);
+      void reload();
+    }, 'backward');
   }
 
   function rollDeleted(roll: Roll) {
-    setRolls(previous => previous.filter(item => item.id !== roll.id));
-    setSelected(undefined);
-    setActiveFrame(undefined);
-    setViewerFrame(undefined);
-    setCollection(undefined);
-    setPanel(undefined);
-    setView(viewerOrigin);
-    setNotice(`「${roll.name}」已移入最近删除。`);
+    slideScreen(() => {
+      setRolls(previous => previous.filter(item => item.id !== roll.id));
+      setSelected(undefined);
+      setActiveFrame(undefined);
+      setViewerFrame(undefined);
+      setCollection(undefined);
+      setPanel(undefined);
+      setView(viewerOrigin);
+      setNotice(`「${roll.name}」已移入最近删除。`);
+    }, 'backward');
   }
 
   function rollRestored(roll: Roll) {
@@ -204,6 +276,44 @@ function ArchiveApp() {
     }
   }
 
+  function changeRatingFilter(filter: RatingFilter) {
+    if (!id) return;
+    setRatingFilterSelection({ roll: id, filter });
+    if (selectedPhoto && !matchesRating(selectedPhoto, filter)) setActiveFrame(undefined);
+  }
+
+  async function ratePhoto(photo: Photo, rating: PhotoRating) {
+    if (!id) return;
+    setRatingError(undefined);
+    try {
+      await window.filmstack.setPhotoRating(id, photo.id, rating);
+      setCollection(previous => previous?.roll === id ? { ...previous, photos: previous.photos.map(item =>
+        item.id === photo.id ? { ...item, rating } : item) } : previous);
+    } catch (error) {
+      setRatingError({ roll: id, message: `无法保存星级。 ${failure(error)}` });
+    }
+  }
+
+  useEffect(() => {
+    if (view !== 'workbench' || filmLibraryOpen || !selectedPhoto || panel || importTask) return;
+    const onKey = (event: KeyboardEvent) => {
+      const rating = ratingShortcut(event);
+      if (rating === undefined) return;
+      event.preventDefault();
+      void ratePhoto(selectedPhoto, rating);
+      if (event.shiftKey) {
+        const next = visibleFrames.find(({ number }) => number > frameIndex + 1)?.photo;
+        if (!next) return;
+        setActiveFrame(next.id);
+        const thumbnail = document.getElementById(`workbench-photo-${next.id}`);
+        thumbnail?.focus({ preventScroll: true });
+        thumbnail?.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
   async function openLibrary() {
     try {
       await window.filmstack.openLibrary();
@@ -225,51 +335,65 @@ function ArchiveApp() {
   </div>;
   const editingRoll = panel === 'edit' ? current : undefined;
   const showEditor = panel === 'new' || Boolean(editingRoll);
+  const showArchiveHeader = !importTask && !showEditor && !filmLibraryOpen && (view !== 'viewer' || !current);
 
-  return <div className="app" data-reduce-motion={preferences.reduceMotion}>
-    <header className="masthead">
-      <div className="wordmark"><span className="film-mark" aria-hidden="true"><i /><i /></span>{productName}</div>
-      <div className="masthead-actions">
-        {!showEditor && !importTask && <button className="masthead-link" onClick={() => setPanel('gear')}>器材库</button>}
-        <button className="masthead-link" onClick={() => void openLibrary()}>资料目录</button>
-        {!showEditor && !importTask && <button className="button add-roll" onClick={() => setPanel('new')}><span aria-hidden="true">+</span> 新建胶卷</button>}
+  return <div className="app" data-reduce-motion={preferences.reduceMotion}
+    style={{ '--window-transparency': `${windowTransparency}%` } as CSSProperties}>
+    <header className="app-chrome">
+      <div className="masthead">
+        <div className="masthead-start">
+          <div className="wordmark"><img className="app-icon" src={import.meta.env.BASE_URL + productIcon} alt="" draggable={false} />{productName}</div>
+          {!showEditor && !importTask && <button className="masthead-link film-library-trigger" type="button"
+            ref={filmLibraryTrigger} aria-pressed={filmLibraryOpen}
+            onClick={() => slideScreen(() => setFilmLibraryOpen(open => !open), filmLibraryOpen ? 'backward' : 'forward')}>
+            胶卷库
+          </button>}
+        </div>
+        <div className="masthead-actions">
+          {!showEditor && !importTask && <button className="masthead-link" onClick={() => setPanel('gear')}>器材库</button>}
+          <button className="masthead-link" onClick={() => void openLibrary()}>资料目录</button>
+          {!showEditor && !importTask && <button className="button add-roll" onClick={() => openEditor('new')}><span aria-hidden="true">+</span> 新建胶卷</button>}
+        </div>
       </div>
+      {showArchiveHeader && <section className="archive-header" aria-labelledby="archive-heading">
+        <div className="library-title">
+          <h1 id="archive-heading">胶卷档案</h1>
+          <p>{rolls.length} 卷胶片 <span>·</span> {rolls.reduce((count, roll) => count + roll.count, 0)} 张成片</p>
+        </div>
+        <div className="library-tools">
+          <label className="search">
+            <span className="search-icon" aria-hidden="true" />
+            <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+              aria-label="搜索档案" placeholder="搜索胶卷、相机、地点或 ISO" />
+          </label>
+          {view !== 'workbench' && controls}
+          <div className="segmented view-switch" role="group" aria-label="切换档案视图">
+            <button type="button" aria-pressed={view === 'workbench'} onClick={() => changeArchiveView('workbench')}>
+              <span className="view-icon view-list" aria-hidden="true" />工作台
+            </button>
+            <button type="button" aria-pressed={view === 'wall'} onClick={() => changeArchiveView('wall')}>
+              <span className="view-icon view-grid" aria-hidden="true" />胶片墙
+            </button>
+            <button type="button" aria-pressed={view === 'map'} onClick={() => changeArchiveView('map')}>
+              <span className="view-icon view-map" aria-hidden="true" />地图
+            </button>
+          </div>
+        </div>
+      </section>}
     </header>
     {importTask ? <ImportPage roll={importTask.roll} selection={importTask.selection} finish={finishImport} /> :
     showEditor ? <RollEditor key={editingRoll?.id ?? 'new'} roll={editingRoll ?? null} rolls={rolls}
-      close={() => setPanel(undefined)} saved={saveRoll} /> : <>
-    {view === 'viewer' && current ? <RollViewer key={current.id} roll={current} photos={photos} preferences={preferences}
+      backLabel={filmLibraryOpen ? '返回胶卷库' : '返回档案'}
+      close={() => slideScreen(() => setPanel(undefined), 'backward')} saved={saveRoll} /> : <>
+    {filmLibraryOpen ? <FilmLibrary close={closeFilmLibrary} /> :
+    view === 'viewer' && current ? <RollViewer key={current.id} roll={current} photos={photos} frames={visibleFrames} preferences={preferences}
       frameId={viewerFrame} selectFrame={photo => setViewerFrame(photo.id)} setCover={photo => void actOnFrame('cover', photo)}
+      ratingFilter={ratingFilter} changeRatingFilter={changeRatingFilter} ratePhoto={ratePhoto} ratingMessage={ratingMessage}
       modifying={changingFrame} messages={messages} shortcuts={!panel} backLabel={viewerOrigin === 'map' ? '返回地图' : '返回档案'}
-      close={() => { setView(viewerOrigin); setNotice(''); }} edit={() => setPanel('edit')}
+      close={() => slideScreen(() => { setView(viewerOrigin); setNotice(''); }, 'backward')} edit={() => openEditor('edit')}
       openLocation={() => openRollLocation(current)}
       openDelete={() => setPanel('delete')}
       openImport={() => setPanel('import')} openIndex={() => { setNotice(''); setPanel('index'); }} /> : <>
-    <section className="archive-header" aria-labelledby="archive-heading">
-      <div className="library-title">
-        <h1 id="archive-heading">胶卷档案</h1>
-        <p>{rolls.length} 卷胶片 <span>·</span> {rolls.reduce((count, roll) => count + roll.count, 0)} 张成片</p>
-      </div>
-      <div className="library-tools">
-        <label className="search">
-          <span className="search-icon" aria-hidden="true" />
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-            aria-label="搜索档案" placeholder="搜索胶卷、相机、地点或 ISO" />
-        </label>
-        {view !== 'workbench' && controls}
-        <div className="segmented view-switch" role="group" aria-label="切换档案视图">
-          <button type="button" aria-pressed={view === 'workbench'} onClick={() => setView('workbench')}>
-            <span className="view-icon view-list" aria-hidden="true" />工作台
-          </button>
-          <button type="button" aria-pressed={view === 'wall'} onClick={() => setView('wall')}>
-            <span className="view-icon view-grid" aria-hidden="true" />胶片墙
-          </button>
-          <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
-            <span className="view-icon view-map" aria-hidden="true" />地图
-          </button>
-        </div>
-      </div>
-    </section>
     {view === 'map' ? <Suspense fallback={<p className="map-loading" role="status">正在打开离线地图…</p>}>
       <ArchiveMap rolls={visible} loaded={loaded} filtered={restricted} view={mapViewport} setView={setMapViewport}
         selectedKeys={mapSelection} select={setMapSelection} openRoll={roll => openViewer(roll, 'map')} messages={messages} />
@@ -280,7 +404,7 @@ function ArchiveApp() {
       </div> : <>
         <div className={'wall-grid' + (visible.length <= 1 ? ' wall-featured' : '')}>
           {visible.map(roll => <button type="button" className="wall-roll" key={roll.id}
-            onClick={() => { pickRoll(roll); setView('workbench'); }}>
+            onClick={() => slideScreen(() => { pickRoll(roll); setView('workbench'); })}>
             <span className="wall-cover">
               <Thumbnail id={roll.coverId ?? roll.firstPhotoId} fallback={<span>暂无卷封</span>} />
             </span>
@@ -290,7 +414,7 @@ function ArchiveApp() {
               <span className="roll-status">{roll.count ? `${roll.count} 张` : '待导入'}</span>
             </span>
           </button>)}
-          <button type="button" className="wall-add" onClick={() => setPanel('new')}>
+          <button type="button" className="wall-add" onClick={() => openEditor('new')}>
             <span aria-hidden="true">+</span>{rolls.length ? '新建胶卷' : '新建第一卷'}
           </button>
         </div>
@@ -329,7 +453,7 @@ function ArchiveApp() {
               <div className="empty-film" aria-hidden="true"><span/><span/><span/></div>
               <h2>从第一卷开始</h2>
               <p>给胶卷建一份档案，导入扫描成片，生成整卷索引图。</p>
-              <button className="button primary" onClick={() => setPanel('new')}>新建第一卷</button>
+              <button className="button primary" onClick={() => openEditor('new')}>新建第一卷</button>
             </>}
         </div>}
         {current && <>
@@ -339,7 +463,7 @@ function ArchiveApp() {
               <h2>{current.name}</h2>
             </div>
             <div className="record">
-              <div className="cover"><Thumbnail id={cover} alt="胶卷封面" />{!cover && <span>暂无卷封</span>}</div>
+              <div className="cover"><Thumbnail id={cover} alt="胶卷封面" fallback={<span>暂无卷封</span>} /></div>
               <div className="record-data">
                 <dl>
                   <div><dt>胶卷</dt><dd className="roll-stock">
@@ -361,34 +485,43 @@ function ArchiveApp() {
             </div>
             <div className="roll-actions">
               <button className="button" onClick={() => openViewer(current)}>打开看图</button>
-              <button className="button" onClick={() => setPanel('edit')}>编辑档案</button>
+              <button className="button" onClick={() => openEditor('edit')}>编辑档案</button>
               <button className="button primary" onClick={() => setPanel('import')}>{current.count ? '继续导入' : '导入成片'}</button>
             </div>
           </article>
           <section className="frames" aria-labelledby="frames-heading">
-            <div className="section-heading"><h3 id="frames-heading">整卷缩略索引 <small>{photos.length} 张</small></h3>
-              <button className="button" disabled={!photos.length || changingFrame}
-                onClick={() => { setNotice(''); setPanel('index'); }}>预览并导出索引图</button>
+            <div className="section-heading"><h3 id="frames-heading">整卷缩略索引 <small>
+              {ratingFilter === 'all' ? `${photos.length} 张` : `${visibleFrames.length} / ${photos.length} 张`}
+            </small></h3>
+              <div className="photo-index-controls">
+                {photos.length > 0 && <RatingFilterControl filter={ratingFilter} change={changeRatingFilter} />}
+                <button className="button" disabled={!photos.length || changingFrame}
+                  onClick={() => { setNotice(''); setPanel('index'); }}>预览并导出索引图</button>
+              </div>
             </div>
+            {ratingMessage && <p className="photo-rating-error" role="alert">{ratingMessage}</p>}
             {selectedPhoto && <div className="frame-tools">
               <span title={selectedPhoto.filename}>{String(frameIndex + 1).padStart(2, '0')} · {selectedPhoto.filename}</span>
-              <button className="button quiet" disabled={frameIndex < 1 || changingFrame} onClick={() => void actOnFrame(-1)}>前移</button>
-              <button className="button quiet" disabled={frameIndex >= photos.length - 1 || changingFrame} onClick={() => void actOnFrame(1)}>后移</button>
-              <button className="button quiet" disabled={selectedPhoto.id === current.coverId || changingFrame} onClick={() => void actOnFrame('cover')}>设为卷封</button>
+              <RatingControl photo={selectedPhoto} rate={rating => void ratePhoto(selectedPhoto, rating)} />
+              <div className="frame-order-tools">
+                <button className="button quiet" disabled={frameIndex < 1 || changingFrame} onClick={() => void actOnFrame(-1)}>前移</button>
+                <button className="button quiet" disabled={frameIndex >= photos.length - 1 || changingFrame} onClick={() => void actOnFrame(1)}>后移</button>
+                <button className="button quiet" disabled={selectedPhoto.id === current.coverId || changingFrame} onClick={() => void actOnFrame('cover')}>设为卷封</button>
+              </div>
             </div>}
             {!photos.length && <div className="frames-empty">{current.count ? '正在读取照片…' : '导入成片后，这里会显示整卷照片。'}</div>}
-            {photos.length > 0 && <div className="photo-grid">
+            {photos.length > 0 && !visibleFrames.length && <div className="frames-empty">没有符合此星级的照片。</div>}
+            {visibleFrames.length > 0 && <div className="photo-grid">
               {strips.map(({ start, frames }) => <div className="filmstrip-row" key={start}>
-                {frames.map((photo, column) => {
-                  const number = start + column + 1;
-                  return <button className="photo" key={photo.id} aria-pressed={photo.id === activeFrame}
-                    aria-label={`${number} · ${photo.filename}`} title={photo.filename}
+                {frames.map(({ photo, number }) =>
+                  <button className="photo" key={photo.id} id={`workbench-photo-${photo.id}`} aria-pressed={photo.id === activeFrame}
+                    aria-label={`${number} · ${photo.filename} · ${ratingLabel(photo)}`} title={photo.filename}
                     onClick={() => setActiveFrame(photo.id === activeFrame ? undefined : photo.id)}>
                     <span className="photo-image"><Thumbnail id={photo.id} /></span>
                     <span className="photo-number">{String(number).padStart(2, '0')}</span>
                     {photo.id === cover && <span className="photo-cover-label">卷封</span>}
-                  </button>;
-                })}
+                    <RatingBadge rating={photo.rating} />
+                  </button>)}
               </div>)}
             </div>}
           </section>
@@ -397,26 +530,25 @@ function ArchiveApp() {
     </div>}
     </>}
     {panel === 'import' && current && <ImportDialog roll={current} defaultMode={preferences.importMode}
-      close={() => setPanel(undefined)} start={startImport} />}
-    {panel === 'index' && current && <IndexDialog roll={current} photos={photos} close={() => setPanel(undefined)}
-      saved={() => { setPanel(undefined); setNotice('索引图已保存。'); }} />}
+      close={dismissPanel} start={startImport} />}
+    {panel === 'index' && current && <IndexDialog roll={current} photos={photos} close={dismissPanel}
+      saved={() => fadeDialogClose(() => { setPanel(undefined); setNotice('索引图已保存。'); })} />}
     {panel === 'filters' && <ArchiveFilterDialog rolls={rolls} count={visible.length} filters={filters}
-      change={setFilters} close={() => setPanel(undefined)} />}
-    {panel === 'gear' && <GearLibrary mode="browse" close={() => setPanel(undefined)} />}
-    {panel === 'settings' && <SettingsDialog info={settings} loadError={settingsError}
-      retry={() => void loadSettings()} close={() => setPanel(undefined)}
-      saved={info => { setView(view); setSettings(info); setPanel(undefined); }} />}
-    {panel === 'delete' && current && <DeleteRollDialog roll={current} close={() => setPanel(undefined)} deleted={() => rollDeleted(current)} />}
-    {panel === 'deleted' && <RecentlyDeletedDialog close={() => setPanel(undefined)} restored={rollRestored} />}
+      change={setFilters} close={dismissPanel} />}
+    {panel === 'gear' && <GearLibrary mode="browse" close={dismissPanel} />}
+    {panel === 'settings' && <SettingsDialog info={settings} loadError={settingsError} draft={settingsDraft} setDraft={setSettingsDraft}
+      retry={() => void loadSettings()} close={dismissPanel} saved={savePreferences} />}
+    {panel === 'delete' && current && <DeleteRollDialog roll={current} close={dismissPanel} deleted={() => rollDeleted(current)} />}
+    {panel === 'deleted' && <RecentlyDeletedDialog close={dismissPanel} restored={rollRestored} />}
     {panel === 'locate' && current && <Suspense fallback={<p className="map-loading" role="status">正在打开离线地图…</p>}>
       <LocationPicker initial={current.coordinates} location={current.location} initialQuery={current.location}
-        close={() => setPanel(undefined)} choose={(coordinates, location) => void saveLocation(current, coordinates, location)} />
+        close={dismissPanel} choose={(coordinates, location) => void saveLocation(current, coordinates, location)} />
     </Suspense>}
     </>}
     {!showEditor && !importTask && <footer className="app-utility">
-      <button className="button settings-trigger" type="button" aria-label="设置" title="设置" aria-haspopup="dialog"
+      <button className="button icon-button settings-trigger" type="button" aria-label="设置" title="设置" aria-haspopup="dialog"
         onClick={() => setPanel('settings')}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"
           stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
           <polygon points="10.25,2 13.75,2 14.3,4.35 15.72,4.94 17.77,3.66 20.34,6.23 19.06,8.28 19.65,9.7
             22,10.25 22,13.75 19.65,14.3 19.06,15.72 20.34,17.77 17.77,20.34 15.72,19.06 14.3,19.65
@@ -426,6 +558,7 @@ function ArchiveApp() {
         </svg>
       </button>
     </footer>}
+    <div className="modal-scrim" aria-hidden="true" />
   </div>;
 }
 

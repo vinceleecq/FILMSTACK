@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import type { Photo, PhotoInfo, Roll } from '../shared/library';
+import type { Photo, PhotoInfo, PhotoRating, Roll } from '../shared/library';
 import type { Preferences } from '../shared/preferences';
 import { rollNumber, Thumbnail, thumbUrl } from './components';
+import { RatingBadge, RatingControl, ratingLabel, ratingShortcut, type PhotoFrame } from './photo-rating';
 
 interface Size { width: number; height: number }
 interface Point { x: number; y: number }
@@ -29,20 +30,22 @@ function resolveZoom(zoom: Zoom, actual: number, fit: number): Transform {
 
 interface ViewerProps {
   roll: Roll;
-  photos: Photo[];
-  initial: Photo;
+  frames: PhotoFrame[];
+  initial: PhotoFrame;
   preferences: Preferences;
+  ratePhoto(photo: Photo, rating: PhotoRating): Promise<void>;
+  ratingMessage?: string;
   close(photo: Photo): void;
 }
 
-export function PhotoViewer({ roll, photos, initial, preferences, close }: ViewerProps) {
+export function PhotoViewer({ roll, frames, initial, preferences, ratePhoto, ratingMessage, close }: ViewerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
   const toolbarBack = useRef<HTMLButtonElement>(null);
   const stageElement = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; origin: Point; view: Transform } | null>(null);
-  const [currentId, setCurrentId] = useState(initial.id);
+  const [currentFrame, setCurrentFrame] = useState(initial);
   const [stage, setStage] = useState<Size>({ width: 1, height: 1 });
   const [pixelsPerCssPixel, setPixelsPerCssPixel] = useState(window.devicePixelRatio || 1);
   const [image, setImage] = useState<Size>();
@@ -56,8 +59,10 @@ export function PhotoViewer({ roll, photos, initial, preferences, close }: Viewe
   const [hdrOutput, setHdrOutput] = useState(false);
   const [wantHdr, setWantHdr] = useState(preferences.viewerRange === 'hdr');
 
-  const index = photos.findIndex(photo => photo.id === currentId);
-  const active = photos[index] ?? initial;
+  const activeFrame = frames.find(({ photo }) => photo.id === currentFrame.photo.id)
+    ?? frames.find(({ number }) => number >= currentFrame.number) ?? frames[frames.length - 1];
+  const { photo: active } = activeFrame;
+  const index = frames.indexOf(activeFrame);
   const actual = 1 / pixelsPerCssPixel;
   const fit = image ? fitScale(stage, image, actual) : actual;
   const zoom = resolveZoom(manual, actual, fit);
@@ -102,6 +107,22 @@ export function PhotoViewer({ roll, photos, initial, preferences, close }: Viewe
     return () => display.removeEventListener('change', update);
   }, []);
 
+  useLayoutEffect(() => {
+    if (currentFrame.photo.id !== active.id) setCurrentFrame(activeFrame);
+    setInfo(undefined);
+    setImage(undefined);
+    setSource('detail');
+    setManual(defaultZoom);
+    stopDrag();
+  }, [active.id]);
+
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (!dialog.current?.contains(focused) || focused?.matches(':disabled')) {
+      toolbarBack.current?.focus({ preventScroll: true });
+    }
+  }, [active.id, active.rating]);
+
   useEffect(() => {
     let activeRequest = true;
     window.filmstack.photoInfo(active.id).then(result => {
@@ -112,14 +133,8 @@ export function PhotoViewer({ roll, photos, initial, preferences, close }: Viewe
   }, [active.id]);
 
   function select(position: number) {
-    const photo = photos[position];
-    if (!photo || photo.id === currentId) return;
-    setCurrentId(photo.id);
-    setInfo(undefined);
-    setImage(undefined);
-    setSource('detail');
-    setManual(defaultZoom);
-    stopDrag();
+    const frame = frames[position];
+    if (frame && frame.photo.id !== active.id) setCurrentFrame(frame);
   }
 
   function positionZoom(scale: number, point: Point = centered) {
@@ -213,6 +228,13 @@ export function PhotoViewer({ roll, photos, initial, preferences, close }: Viewe
     }}
     onKeyDown={event => {
       if (event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
+      const rating = ratingShortcut(event.nativeEvent);
+      if (rating !== undefined) {
+        event.preventDefault();
+        void ratePhoto(active, rating);
+        if (event.shiftKey) select(index + 1);
+        return;
+      }
       switch (event.key.toLowerCase()) {
         case 'escape':
           if (document.fullscreenElement !== workspace.current) return;
@@ -221,12 +243,11 @@ export function PhotoViewer({ roll, photos, initial, preferences, close }: Viewe
         case 'arrowleft': select(index - 1); break;
         case 'arrowright': select(index + 1); break;
         case 'home': select(0); break;
-        case 'end': select(photos.length - 1); break;
+        case 'end': select(frames.length - 1); break;
         case '+':
         case '=': positionZoom(transform.scale * 1.25); break;
         case '-': positionZoom(transform.scale / 1.25); break;
-        case '0': setManual(null); break;
-        case '1': positionZoom(actual); break;
+        case 'z': if (!event.repeat && image) setManual(manual === null ? 'actual' : null); break;
         case 'f': if (!event.repeat) void toggleFullscreen(); break;
         default: return;
       }
@@ -245,13 +266,13 @@ export function PhotoViewer({ roll, photos, initial, preferences, close }: Viewe
         </div>
         <div className="photo-tools">
           <div className="photo-zoom" role="group" aria-label="缩放">
-            <button className="photo-tool" type="button" disabled={!image} aria-label="缩小" title="缩小（−）"
+            <button className="photo-tool photo-tool-icon" type="button" disabled={!image} aria-label="缩小" title="缩小（−）"
               onClick={() => positionZoom(transform.scale / 1.25)}>−</button>
             <button className="photo-tool photo-fit" type="button" aria-pressed={!manual} disabled={!image}
-              onClick={() => setManual(null)} title="适合窗口（0）">适合</button>
-            <button className="photo-tool photo-100" type="button" disabled={!image} onClick={() => positionZoom(actual)}
-              title="按当前图像的实际像素查看（1）">100%</button>
-            <button className="photo-tool" type="button" disabled={!image} aria-label="放大" title="放大（+）"
+              onClick={() => setManual(null)} title="适合窗口（Z 切换缩放）">适合</button>
+            <button className="photo-tool photo-100" type="button" disabled={!image} onClick={() => setManual('actual')}
+              title="按当前图像的实际像素查看（Z 切换缩放）">100%</button>
+            <button className="photo-tool photo-tool-icon" type="button" disabled={!image} aria-label="放大" title="放大（+）"
               onClick={() => positionZoom(transform.scale * 1.25)}>+</button>
           </div>
           {isHdr && <div className="photo-range" role="group" aria-label="动态范围">
@@ -294,21 +315,24 @@ export function PhotoViewer({ roll, photos, initial, preferences, close }: Viewe
         </div>
         {index > 0 && <button className="photo-step photo-previous" type="button" aria-label="上一张" title="上一张（←）"
           onClick={() => select(index - 1)}>←</button>}
-        {index < photos.length - 1 && <button className="photo-step photo-next" type="button" aria-label="下一张" title="下一张（→）"
+        {index < frames.length - 1 && <button className="photo-step photo-next" type="button" aria-label="下一张" title="下一张（→）"
           onClick={() => select(index + 1)}>→</button>}
       </div>
       <div className="photo-filmstrip" ref={strip} aria-label="整卷胶片条" role="group">
-        {photos.map((photo, number) => <button type="button" key={photo.id} className="photo-strip-frame"
-          aria-label={`第 ${number + 1} 张，${photo.filename}`} aria-current={photo.id === active.id}
-          title={photo.filename} onClick={() => select(number)}>
-          <Thumbnail id={photo.id} /><span>{String(number + 1).padStart(2, '0')}</span>
+        {frames.map(({ photo, number }, position) => <button type="button" key={photo.id} className="photo-strip-frame"
+          aria-label={`第 ${number} 张，${photo.filename}，${ratingLabel(photo)}`} aria-current={photo.id === active.id}
+          title={photo.filename} onClick={() => select(position)}>
+          <Thumbnail id={photo.id} /><span className="photo-strip-number">{String(number).padStart(2, '0')}</span>
+          <RatingBadge rating={photo.rating} />
         </button>)}
       </div>
       <footer className="photo-footer">
         <div className="photo-file" aria-live="polite">
-          <span>{Math.max(0, index) + 1} / {photos.length}</span><strong title={active.filename}>{active.filename}</strong>
+          <span>{activeFrame.number} / {roll.count}</span><strong title={active.filename}>{active.filename}</strong>
         </div>
+        <RatingControl photo={active} rate={rating => void ratePhoto(active, rating)} />
         <div className="photo-readout">
+          {ratingMessage && <span className="photo-rating-error" role="alert">{ratingMessage}</span>}
           {fullscreenFailed && <span role="status">当前窗口无法进入全屏</span>}
           {isHdr && !hdrOutput && <span>显示器当前以 SDR 显示</span>}
           {source === 'detail' && image && typeof info?.tiffDepth === 'number' && <span>{info.tiffDepth} 位 TIFF · 无损</span>}

@@ -79,7 +79,8 @@ function drawMap(canvas: HTMLCanvasElement, size: MapSize, view: MapView, point:
   const rankLimit = view.zoom < 2 ? 1 : view.zoom < 4 ? 2 : view.zoom < 8 ? 4 : Infinity;
   const markers: Marker[] = [];
   const labelBoxes: [number, number, number][] = [];
-  ctx.font = '11px system-ui';
+  const style = getComputedStyle(canvas);
+  ctx.font = `${style.fontSize} ${style.fontFamily}`;
   ctx.textBaseline = 'middle';
   for (const city of cities) {
     if (city.rank > rankLimit) continue;
@@ -107,7 +108,7 @@ function drawMap(canvas: HTMLCanvasElement, size: MapSize, view: MapView, point:
     const [x, y] = project(point, view, size, scale);
     ctx.beginPath();
     ctx.arc(x, y, 7, 0, 2 * Math.PI);
-    ctx.fillStyle = '#5349c2';
+    ctx.fillStyle = style.getPropertyValue('--accent').trim();
     ctx.fill();
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
@@ -218,8 +219,8 @@ export function MapSurface({ view, setView, selectedPoint = null, pick, overlay,
     {pick && <span className="map-center" aria-hidden="true">+</span>}
     {overlay?.(size)}
     <div className="map-controls" aria-label="地图缩放">
-      <button type="button" className="button" aria-label="放大地图" disabled={view.zoom === maxZoom} onClick={() => setView(zoomAt(view, size, 1.7))}>+</button>
-      <button type="button" className="button" aria-label="缩小地图" disabled={view.zoom === 1} onClick={() => setView(zoomAt(view, size, 1 / 1.7))}>−</button>
+      <button type="button" className="button icon-button" aria-label="放大地图" disabled={view.zoom === maxZoom} onClick={() => setView(zoomAt(view, size, 1.7))}>+</button>
+      <button type="button" className="button icon-button" aria-label="缩小地图" disabled={view.zoom === 1} onClick={() => setView(zoomAt(view, size, 1 / 1.7))}>−</button>
       <button type="button" className="button" onClick={() => { setView(worldView); reset?.(); }}>全球</button>
     </div>
     <span className="map-credit">Natural Earth</span>

@@ -1,0 +1,56 @@
+.dialog::backdrop, .photo-viewer-dialog::backdrop { background: transparent; backdrop-filter: none; }
+
+:root .app:has(.dialog:modal) { background-color: var(--modal-workspace-base); }
+
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  background: #212e3b37;
+  backdrop-filter: var(--modal-scrim-filter);
+}
+.app:has(.dialog:modal) > .modal-scrim { visibility: visible; opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-reduce-motion="false"] > .modal-scrim {
+    transition: opacity 200ms var(--ease-out), visibility 200ms;
+  }
+  .app[data-reduce-motion="false"] :is(.dialog, .photo-viewer-dialog):modal {
+    animation: surface-appear 180ms var(--ease-out);
+  }
+}
+
+/* Separate captures preserve the size of each screen while the content slides. */
+:root:active-view-transition-type(screen-slide, dialog-fade) { view-transition-name: none; }
+:root:active-view-transition-type(screen-slide) { --screen-slide-direction: 1; }
+:root:active-view-transition-type(screen-slide):active-view-transition-type(backward) { --screen-slide-direction: -1; }
+:root:active-view-transition-type(screen-slide) .app > .workspace { view-transition-name: archive-workbench; }
+:root:active-view-transition-type(screen-slide) .app > .wall { view-transition-name: archive-wall; }
+:root:active-view-transition-type(screen-slide) .app > :is(.archive-map, .map-loading) { view-transition-name: archive-map; }
+:root:active-view-transition-type(screen-slide) .app > .roll-viewer { view-transition-name: roll-screen; }
+:root:active-view-transition-type(screen-slide) .app > .registration { view-transition-name: registration-screen; }
+:root:active-view-transition-type(screen-slide) .app > .ingest-page { view-transition-name: import-screen; }
+:root:active-view-transition-type(dialog-fade) dialog[data-fade-dismissal]:modal { view-transition-name: closing-panel; }
+
+:root:active-view-transition-type(screen-slide, dialog-fade)::view-transition { pointer-events: none; }
+:root:active-view-transition-type(screen-slide, dialog-fade)::view-transition-group(*) { animation: none; }
+:root:active-view-transition-type(screen-slide, dialog-fade)::view-transition-old(*),
+:root:active-view-transition-type(screen-slide, dialog-fade)::view-transition-new(*) { mix-blend-mode: normal; }
+:root:active-view-transition-type(screen-slide)::view-transition-old(*) { animation: screen-slide-out 220ms var(--ease-out) both; }
+:root:active-view-transition-type(screen-slide)::view-transition-new(*) { animation: screen-slide-in 220ms var(--ease-out) both; }
+:root:active-view-transition-type(dialog-fade)::view-transition-old(closing-panel) { animation: panel-disappear 160ms var(--ease-out) both; }
+:root:active-view-transition-type(dialog-fade)::view-transition-new(closing-panel) { animation: none; }
+
+@keyframes surface-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes screen-slide-in {
+  from { opacity: .55; transform: translateX(calc(24px * var(--screen-slide-direction))); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes screen-slide-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(calc(-16px * var(--screen-slide-direction))); }
+}
+@keyframes panel-disappear { to { opacity: 0; } }

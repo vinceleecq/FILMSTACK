@@ -1,6 +1,6 @@
 # FILMSTACK
 
-FILMSTACK 是一款离线胶片档案应用。Windows 预览版可直接运行 `release/win-unpacked/FILMSTACK.exe`，也可双击「启动 FILMSTACK Electron.cmd」。移动预览版时请保留整个 `win-unpacked` 文件夹。
+FILMSTACK 是一款离线胶片档案应用。Windows 上可双击「启动 FILMSTACK Electron.cmd」打开正式版，也可为 `release/win-unpacked/FILMSTACK.exe` 创建本地快捷方式。移动免安装版时请保留整个 `win-unpacked` 文件夹。
 
 1. 新建胶卷，依次填写胶卷、拍摄和冲扫信息。可以先保存空卷，也可以直接进入导入。
 2. 选择照片或文件夹。导入文件夹时，勾选所需子目录并核对照片数量和大小。支持 JPEG、PNG、TIFF、WebP 和 AVIF。
@@ -36,6 +36,6 @@ npm exec -- install-electron
 npm run dev
 ```
 
-`npm run package:win` 生成 Windows x64 免安装目录。`npm run package:mac` 在 Mac 上生成本机架构的应用目录，macOS 版本需要在 Mac 上实测。首次安装开发依赖时需要联网，正式运行时所需资源均随应用提供。
+`npm run package:win` 将 Windows x64 正式版输出到 `release/win-unpacked/`。`npm run package:win:preview` 将预览版输出到 `release/previews/current/win-unpacked/`，可从该目录直接启动。`npm run package:mac` 在 Mac 上生成本机架构的应用目录，macOS 版本需要在 Mac 上实测。首次安装开发依赖时需要联网，正式运行时所需资源均随应用提供。
 
 原有 Python 预览仍可通过「启动 FILMSTACK.cmd」打开，其资料目录为项目下的 `FILMSTACK 数据`。

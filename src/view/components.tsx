@@ -16,7 +16,7 @@ export function thumbUrl(id: string) {
 export function Thumbnail({ id, alt = '', fallback = null, eager = false }: { id?: string | null; alt?: string; fallback?: ReactNode; eager?: boolean }) {
   const [broken, setBroken] = useState<string>();
   if (!id || broken === id) return fallback;
-  return <img src={thumbUrl(id)} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async"
+  return <img src={thumbUrl(id)} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false}
     onError={() => setBroken(id)} />;
 }
 
@@ -32,8 +32,9 @@ export function RollLocation({ roll, onOpen }: { roll: Roll; onOpen(): void }) {
   </>;
 }
 
-export function Modal({ title, subtitle, children, onClose, busy, wide, layout }: {
+export function Modal({ title, subtitle, headerAccessory, children, onClose, busy, wide, layout }: {
   title: string; subtitle?: string; children: ReactNode; onClose(): void; busy?: boolean; wide?: boolean;
+  headerAccessory?: ReactNode;
   layout?: 'import' | 'index' | 'stock' | 'map' | 'archive-filter' | 'roll-removal' | 'gear' | 'settings';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -48,6 +49,7 @@ export function Modal({ title, subtitle, children, onClose, busy, wide, layout }
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
       <header className="dialog-header">
         <div><h2 id={heading}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
+        {headerAccessory}
         <button className="close-button" aria-label="关闭" type="button" disabled={busy} onClick={onClose}>×</button>
       </header>
       {children}

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { Archive, extensions, scanSelection, type Scan } from './archive';
 import { readLosslessTiff } from './tiff';
-import { productName } from '../shared/branding';
+import { productIcon, productName } from '../shared/branding';
 import type { GearCameraDraft } from '../shared/gear';
 import type { ImportMode, RollDraft } from '../shared/library';
 
@@ -36,14 +36,24 @@ if (!process.env.FILMSTACK_DATA_DIR && !app.commandLine.hasSwitch('user-data-dir
 }
 
 function createWindow() {
+  const isMac = process.platform === 'darwin';
+  const supportsAcrylic = process.platform === 'win32' && Number(process.getSystemVersion().split('.')[2]) >= 22621;
   const window = new BrowserWindow({
     width: 1280,
     height: 850,
     minWidth: 780,
     minHeight: 580,
-    backgroundColor: '#f2f4fb',
+    backgroundColor: isMac || supportsAcrylic ? '#00000000' : '#edf3f8',
     show: false,
     title: productName,
+    icon: path.join(path.dirname(page), productIcon),
+    titleBarStyle: 'hidden',
+    ...(isMac
+      ? { titleBarOverlay: true, trafficLightPosition: { x: 16, y: 18 }, vibrancy: 'sidebar' }
+      : {
+          titleBarOverlay: { color: '#00000000', symbolColor: '#232427', height: 50 },
+          ...(supportsAcrylic ? { backgroundMaterial: 'acrylic' } : {}),
+        }),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -53,6 +63,32 @@ function createWindow() {
     },
   });
   mainWindow = window;
+  let modalOpen = false;
+  const controls = {
+    minimize: window.isMinimizable(),
+    maximize: window.isMaximizable(),
+    close: window.isClosable(),
+  };
+  function setModalOpen(open: boolean) {
+    if (modalOpen === open) return;
+    modalOpen = open;
+    window.setMinimizable(!open && controls.minimize);
+    window.setMaximizable(!open && controls.maximize);
+    window.setClosable(!open && controls.close);
+  }
+  window.webContents.ipc.on('window:modal', (event, open: unknown) => {
+    if (event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === pageUrl && typeof open === 'boolean') {
+      setModalOpen(open);
+    }
+  });
+  window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) setModalOpen(false);
+  });
+  window.webContents.on('render-process-gone', () => setModalOpen(false));
+  const sendFocus = () => window.webContents.send('window:focused', window.isFocused());
+  window.on('focus', sendFocus);
+  window.on('blur', sendFocus);
+  window.webContents.on('did-finish-load', sendFocus);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
@@ -62,6 +98,10 @@ function createWindow() {
   });
   window.once('ready-to-show', () => window.show());
   window.on('close', event => {
+    if (modalOpen) {
+      event.preventDefault();
+      return;
+    }
     if (!activeImport) return;
     event.preventDefault();
     activeImport.exit ??= 'window';
@@ -92,6 +132,7 @@ function registerHandlers(root: string, library: Archive) {
   handle('photos:list', (roll: string) => library.listPhotos(roll));
   handle('photos:info', (photo: string) => typeof photo === 'string' && /^[a-f0-9-]{36}$/i.test(photo) ? library.photoInfo(photo) : null);
   handle('photos:cover', (roll: string, photo: string) => library.setCover(roll, photo));
+  handle('photos:rating', (roll: string, photo: string, rating: unknown) => library.setPhotoRating(roll, photo, rating));
   handle('photos:move', (roll: string, photo: string, direction: -1 | 1) => library.movePhoto(roll, photo, direction));
   handle('import:select', async (kind: 'folder' | 'files') => {
     if (!mainWindow || activeImport || (kind !== 'folder' && kind !== 'files')) return null;
@@ -155,6 +196,8 @@ function registerHandlers(root: string, library: Archive) {
   handle('gear:list', () => library.listGear());
   handle('gear:add-camera', (draft: GearCameraDraft) => library.addCamera(draft));
   handle('gear:add-lens', (camera: string, name: string) => library.addLens(camera, name));
+  handle('gear:delete-camera', (camera: string) => library.deleteCamera(camera));
+  handle('gear:delete-lens', (camera: string, lens: string) => library.deleteLens(camera, lens));
   handle('gear:choose-cover', async (camera: string) => {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -185,7 +228,9 @@ app.whenReady().then(async () => {
     }
     if (url.hostname === 'gear-cover') {
       const cover = library.cameraCover(id);
-      return cover ? new Response(new Uint8Array(cover), { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store' } })
+      return cover ? new Response(new Uint8Array(cover), { headers: {
+        'Content-Type': 'image/webp', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': 'null',
+      } })
         : new Response(null, { status: 404 });
     }
     const headers = { 'Content-Type': 'image/jpeg', 'Access-Control-Allow-Origin': '*' };

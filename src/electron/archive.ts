@@ -4,7 +4,7 @@ import { copyFile, mkdir, readdir, rename, stat, unlink } from 'node:fs/promises
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
-import { isCoordinates, textFields, type DeletedRoll, type ImportGroup, type ImportMode, type ImportProgress, type ImportReport, type Manifest, type Photo, type PhotoInfo, type Roll, type RollDraft } from '../shared/library';
+import { isCoordinates, isPhotoRating, textFields, type DeletedRoll, type ImportGroup, type ImportMode, type ImportProgress, type ImportReport, type Manifest, type Photo, type PhotoInfo, type Roll, type RollDraft } from '../shared/library';
 import { hasHdrColor } from './hdr';
 import { losslessTiffDepth, photoPixelLimit } from './tiff';
 import { gearFormats, gearKey, gearRegions, type GearCamera, type GearCameraDraft, type GearLens } from '../shared/gear';
@@ -39,7 +39,7 @@ type StoredRoll = {
   deletedAt: string | null;
 };
 
-type StoredPhoto = Photo & { source: string; fingerprint: string };
+type StoredPhoto = Omit<Photo, 'rating'> & { source: string; fingerprint: string };
 type GearCameraRow = Omit<GearCamera, 'lenses'>;
 const cameraColumns = 'id, name, brand, format, region, coverRevision';
 const rollQuery = `
@@ -139,6 +139,10 @@ export class Archive {
         fingerprint TEXT NOT NULL, UNIQUE(rollId, fingerprint)
       );
       CREATE INDEX IF NOT EXISTS photos_roll_position ON photos(rollId, position);
+      CREATE TABLE IF NOT EXISTS photo_ratings (
+        photoId TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+        rating INTEGER NOT NULL CHECK (rating IN (0, 1, 2, 3, 4, 5))
+      );
       CREATE TABLE IF NOT EXISTS deleted_rolls (
         rollId TEXT PRIMARY KEY REFERENCES rolls(id),
         deletedAt TEXT NOT NULL
@@ -220,6 +224,22 @@ export class Archive {
     return this.getCamera(camera);
   }
 
+  deleteCamera(camera: string) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('DELETE FROM gear_lenses WHERE cameraId = ?').run(camera);
+      this.db.prepare('DELETE FROM gear_cameras WHERE id = ?').run(camera);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  deleteLens(camera: string, lens: string) {
+    this.db.prepare('DELETE FROM gear_lenses WHERE cameraId = ? AND id = ?').run(camera, lens);
+  }
+
   setCameraCover(camera: string, cover: Uint8Array): GearCamera {
     const result = this.db.prepare('UPDATE gear_cameras SET cover = ?, coverRevision = coverRevision + 1 WHERE id = ?')
       .run(cover, camera);
@@ -291,10 +311,23 @@ export class Archive {
 
   listPhotos(roll: string): Photo[] {
     return this.db.prepare(`
-      SELECT id, filename, position, mode FROM photos WHERE rollId = ?
+      SELECT id, filename, position, mode, COALESCE(photo_ratings.rating, 0) AS rating
+      FROM photos LEFT JOIN photo_ratings ON photo_ratings.photoId = photos.id
+      WHERE rollId = ?
       AND NOT EXISTS (SELECT 1 FROM deleted_rolls WHERE deleted_rolls.rollId = photos.rollId)
       ORDER BY position, id`)
       .all(roll) as unknown as Photo[];
+  }
+
+  setPhotoRating(roll: string, photo: string, rating: unknown) {
+    if (!isPhotoRating(rating)) throw new Error('星级必须为 0 到 5 的整数。');
+    const result = this.db.prepare(`
+      INSERT INTO photo_ratings (photoId, rating)
+      SELECT id, ? FROM photos WHERE id = ? AND rollId = ?
+      AND NOT EXISTS (SELECT 1 FROM deleted_rolls WHERE deleted_rolls.rollId = photos.rollId)
+      ON CONFLICT(photoId) DO UPDATE SET rating = excluded.rating`)
+      .run(rating, photo, roll);
+    if (!result.changes) throw new Error('该照片不在当前胶卷中。');
   }
 
   setCover(roll: string, photo: string) {
