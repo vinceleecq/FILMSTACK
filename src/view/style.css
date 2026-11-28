@@ -34,6 +34,36 @@ img { display: block; width: 100%; height: 100%; object-fit: cover; }
 h1, h2, h3, p, dl { margin: 0; }
 small { font-size: var(--text-callout); }
 
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple], [size]) {
+    appearance: base-select;
+    column-gap: 10px;
+  }
+  select::picker(select) {
+    appearance: base-select;
+    margin-block: 4px;
+    max-inline-size: calc(100dvw - 16px);
+    max-block-size: min(320px, 50dvh);
+    padding: 4px;
+    border: 1px solid var(--control-line, var(--line));
+    border-radius: var(--card);
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: var(--glass-shadow, var(--shadow));
+  }
+  select::picker-icon { color: var(--muted); font-size: .8em; }
+  select:not([multiple], [size]) option {
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: calc(var(--card) - 5px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  select:not([multiple], [size]) option:checked { background: var(--tint); color: var(--accent); }
+  select:not([multiple], [size]) option:enabled:is(:hover, :focus-visible) { background: var(--control-hover, var(--tint)); }
+  select:not([multiple], [size]) option:focus-visible { outline-offset: -2px; }
+}
+
 .app {
   --titlebar-left: env(titlebar-area-x, 0px);
   --titlebar-right: max(var(--titlebar-right-reserve, 0px), 100% - env(titlebar-area-width, 100%) - var(--titlebar-left));

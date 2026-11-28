@@ -160,7 +160,7 @@
 
 .photo-viewer-dialog, .photo-viewer, .photo-canvas { background: #1c1e21; }
 .photo-toolbar, .photo-footer, .photo-filmstrip { background: #282a2e; border-color: #3b3e43; }
-.photo-zoom, .photo-range, .photo-back, .photo-fullscreen { border-color: #50545a; }
+.photo-zoom, .photo-range, .photo-back, .photo-fullscreen, .photo-note { border-color: #50545a; }
 .photo-viewer:not(:fullscreen) .photo-toolbar {
   min-height: var(--titlebar-bottom);
   padding-left: max(20px, calc(var(--titlebar-left) + 12px));
@@ -174,8 +174,8 @@
 .photo-viewer:not(:fullscreen) .photo-toolbar button { app-region: no-drag; }
 .photo-viewer:not(:fullscreen) .photo-toolbar :focus-visible { outline-color: var(--accent); }
 .photo-viewer:not(:fullscreen) .photo-toolbar .photo-title small { color: var(--muted); }
-.photo-viewer:not(:fullscreen) .photo-toolbar :is(.photo-zoom, .photo-range, .photo-back, .photo-fullscreen) { border-color: var(--control-line); }
-.photo-viewer:not(:fullscreen) .photo-toolbar :is(.photo-back, .photo-fullscreen) { background: var(--white); }
+.photo-viewer:not(:fullscreen) .photo-toolbar :is(.photo-zoom, .photo-range, .photo-back, .photo-fullscreen, .photo-note) { border-color: var(--control-line); }
+.photo-viewer:not(:fullscreen) .photo-toolbar :is(.photo-back, .photo-fullscreen, .photo-note) { background: var(--white); }
 .photo-viewer:not(:fullscreen) .photo-toolbar .photo-tool { color: var(--ink); }
 .photo-viewer:not(:fullscreen) .photo-toolbar .photo-tool:hover:enabled { background: var(--control-hover); }
 .photo-viewer:not(:fullscreen) .photo-toolbar .photo-tool[aria-pressed="true"] { background: var(--tint); color: var(--accent); }

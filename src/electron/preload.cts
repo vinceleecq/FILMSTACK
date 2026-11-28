@@ -39,6 +39,7 @@ const api: FilmStackApi = {
   photoInfo: photo => ipcRenderer.invoke('photos:info', photo),
   setCover: (roll, photo) => ipcRenderer.invoke('photos:cover', roll, photo),
   setPhotoRating: (roll, photo, rating) => ipcRenderer.invoke('photos:rating', roll, photo, rating),
+  setPhotoNote: (roll, photo, note) => ipcRenderer.invoke('photos:note', roll, photo, note),
   movePhoto: (roll, photo, direction) => ipcRenderer.invoke('photos:move', roll, photo, direction),
   selectSource: kind => ipcRenderer.invoke('import:select', kind),
   importPhotos: (roll, manifest, groups, mode) => ipcRenderer.invoke('import:run', roll, manifest, groups, mode),

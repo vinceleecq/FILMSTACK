@@ -282,16 +282,25 @@ function ArchiveApp() {
     if (selectedPhoto && !matchesRating(selectedPhoto, filter)) setActiveFrame(undefined);
   }
 
+  function updatePhoto(rollId: string, photoId: string, change: Partial<Pick<Photo, 'rating' | 'note'>>) {
+    setCollection(previous => previous?.roll === rollId ? { ...previous, photos: previous.photos.map(item =>
+      item.id === photoId ? { ...item, ...change } : item) } : previous);
+  }
+
   async function ratePhoto(photo: Photo, rating: PhotoRating) {
     if (!id) return;
     setRatingError(undefined);
     try {
       await window.filmstack.setPhotoRating(id, photo.id, rating);
-      setCollection(previous => previous?.roll === id ? { ...previous, photos: previous.photos.map(item =>
-        item.id === photo.id ? { ...item, rating } : item) } : previous);
+      updatePhoto(id, photo.id, { rating });
     } catch (error) {
       setRatingError({ roll: id, message: `无法保存星级。 ${failure(error)}` });
     }
+  }
+
+  async function savePhotoNote(rollId: string, photo: Photo, draft: string) {
+    const note = await window.filmstack.setPhotoNote(rollId, photo.id, draft);
+    updatePhoto(rollId, photo.id, { note });
   }
 
   useEffect(() => {
@@ -389,6 +398,7 @@ function ArchiveApp() {
     view === 'viewer' && current ? <RollViewer key={current.id} roll={current} photos={photos} frames={visibleFrames} preferences={preferences}
       frameId={viewerFrame} selectFrame={photo => setViewerFrame(photo.id)} setCover={photo => void actOnFrame('cover', photo)}
       ratingFilter={ratingFilter} changeRatingFilter={changeRatingFilter} ratePhoto={ratePhoto} ratingMessage={ratingMessage}
+      savePhotoNote={(photo, note) => savePhotoNote(current.id, photo, note)}
       modifying={changingFrame} messages={messages} shortcuts={!panel} backLabel={viewerOrigin === 'map' ? '返回地图' : '返回档案'}
       close={() => slideScreen(() => { setView(viewerOrigin); setNotice(''); }, 'backward')} edit={() => openEditor('edit')}
       openLocation={() => openRollLocation(current)}

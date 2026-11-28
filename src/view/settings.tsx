@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { productIcon, productName } from '../shared/branding';
-import { defaultPreferences, maxWindowTransparency, type Preferences, type SettingsInfo } from '../shared/preferences';
+import { defaultPreferences, maxFiveStarLimits, maxWindowTransparency, type Preferences, type SettingsInfo } from '../shared/preferences';
 import { failure, Modal } from './components';
 import './settings.css';
 
@@ -8,6 +8,7 @@ const groups = [
   { id: 'general', label: '常规', icon: '☷' },
   { id: 'storage', label: '导入与存储', icon: '↓' },
   { id: 'viewer', label: '看图', icon: '▣' },
+  { id: 'rating', label: '大师模式', icon: '☆' },
   { id: 'about', label: '关于', icon: 'ⓘ' },
 ] as const;
 
@@ -126,6 +127,21 @@ export function SettingsDialog({ info, draft, setDraft, loadError, retry, close,
                 <option value="sdr">SDR</option>
               </select>
             </SettingRow>
+          </>}
+          {group === 'rating' && <>
+            <h3>大师模式</h3>
+            <SettingRow title="启用大师模式" hint="限制每卷 120 和 135 胶卷的五星照片数量。已评的五星会保留并计入额度。">
+              <input aria-label="启用大师模式" type="checkbox" role="switch" checked={preferences.masterMode}
+                onChange={event => change('masterMode', event.target.checked)} />
+            </SettingRow>
+            {(['120', '135'] as const).map(format => <SettingRow key={format} title={`${format} 胶卷五星上限`}
+              hint={`每卷可设 1–${maxFiveStarLimits[format]} 张。`}>
+              <select aria-label={`${format} 胶卷五星上限`} value={preferences.fiveStarLimits[format]}
+                onChange={event => change('fiveStarLimits', { ...preferences.fiveStarLimits, [format]: Number(event.target.value) })}>
+                {Array.from({ length: maxFiveStarLimits[format] }, (_, index) => index + 1).map(limit =>
+                  <option key={limit} value={limit}>{limit} 张</option>)}
+              </select>
+            </SettingRow>)}
           </>}
           {group === 'about' && <>
             <h3>关于</h3>

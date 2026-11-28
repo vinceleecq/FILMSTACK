@@ -35,7 +35,7 @@ export function RollLocation({ roll, onOpen }: { roll: Roll; onOpen(): void }) {
 export function Modal({ title, subtitle, headerAccessory, children, onClose, busy, wide, layout }: {
   title: string; subtitle?: string; children: ReactNode; onClose(): void; busy?: boolean; wide?: boolean;
   headerAccessory?: ReactNode;
-  layout?: 'import' | 'index' | 'stock' | 'map' | 'archive-filter' | 'roll-removal' | 'gear' | 'settings';
+  layout?: 'import' | 'index' | 'stock' | 'map' | 'archive-filter' | 'roll-removal' | 'gear' | 'settings' | 'photo-note';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();

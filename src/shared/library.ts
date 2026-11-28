@@ -45,6 +45,7 @@ export interface DeletedRoll extends Roll {
 
 export type ImportMode = 'copy' | 'reference';
 export type PhotoRating = 0 | 1 | 2 | 3 | 4 | 5;
+export const maxPhotoNoteLength = 2000;
 
 export function isPhotoRating(value: unknown): value is PhotoRating {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 5;
@@ -56,6 +57,7 @@ export interface Photo {
   position: number;
   mode: ImportMode;
   rating: PhotoRating;
+  note: string;
 }
 
 export interface PhotoInfo {
@@ -114,6 +116,7 @@ export interface FilmStackApi {
   photoInfo(photo: string): Promise<PhotoInfo | null>;
   setCover(roll: string, photo: string): Promise<void>;
   setPhotoRating(roll: string, photo: string, rating: PhotoRating): Promise<void>;
+  setPhotoNote(roll: string, photo: string, note: string): Promise<string>;
   movePhoto(roll: string, photo: string, direction: -1 | 1): Promise<void>;
   selectSource(kind: 'folder' | 'files'): Promise<Manifest | null>;
   importPhotos(roll: string, manifest: string, groups: string[], mode: ImportMode): Promise<ImportReport>;

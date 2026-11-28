@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import type { Photo, PhotoInfo, PhotoRating, Roll } from '../shared/library';
 import type { Preferences } from '../shared/preferences';
 import { rollNumber, Thumbnail, thumbUrl } from './components';
+import { PhotoNoteDialog } from './photo-note-dialog';
 import { RatingBadge, RatingControl, ratingLabel, ratingShortcut, type PhotoFrame } from './photo-rating';
 
 interface Size { width: number; height: number }
@@ -35,10 +36,11 @@ interface ViewerProps {
   preferences: Preferences;
   ratePhoto(photo: Photo, rating: PhotoRating): Promise<void>;
   ratingMessage?: string;
+  savePhotoNote(photo: Photo, note: string): Promise<void>;
   close(photo: Photo): void;
 }
 
-export function PhotoViewer({ roll, frames, initial, preferences, ratePhoto, ratingMessage, close }: ViewerProps) {
+export function PhotoViewer({ roll, frames, initial, preferences, ratePhoto, ratingMessage, savePhotoNote, close }: ViewerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
   const toolbarBack = useRef<HTMLButtonElement>(null);
@@ -46,6 +48,7 @@ export function PhotoViewer({ roll, frames, initial, preferences, ratePhoto, rat
   const strip = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; origin: Point; view: Transform } | null>(null);
   const [currentFrame, setCurrentFrame] = useState(initial);
+  const [notePhoto, setNotePhoto] = useState<Photo>();
   const [stage, setStage] = useState<Size>({ width: 1, height: 1 });
   const [pixelsPerCssPixel, setPixelsPerCssPixel] = useState(window.devicePixelRatio || 1);
   const [image, setImage] = useState<Size>();
@@ -222,12 +225,13 @@ export function PhotoViewer({ roll, frames, initial, preferences, ratePhoto, rat
 
   return <dialog ref={dialog} className="photo-viewer-dialog" aria-labelledby="photo-viewer-title"
     onCancel={event => {
+      if (event.target !== event.currentTarget) return;
       event.preventDefault();
       if (document.fullscreenElement === workspace.current && workspace.current) void toggleFullscreen();
       else leave();
     }}
     onKeyDown={event => {
-      if (event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
+      if (notePhoto || event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
       const rating = ratingShortcut(event.nativeEvent);
       if (rating !== undefined) {
         event.preventDefault();
@@ -280,6 +284,8 @@ export function PhotoViewer({ roll, frames, initial, preferences, ratePhoto, rat
             <button className="photo-tool" type="button" aria-pressed={Boolean(hdr)} disabled={!hdrOutput}
               title={hdrOutput ? '显示原片的高动态范围' : '当前显示环境未启用 HDR'} onClick={() => setWantHdr(true)}>HDR</button>
           </div>}
+          <button className="photo-tool photo-note" type="button" aria-haspopup="dialog"
+            onClick={() => setNotePhoto(active)}>{active.note ? '查看备注' : '添加备注'}</button>
           <button className="photo-tool photo-fullscreen" type="button" onClick={() => void toggleFullscreen()}
             title={isFullscreen ? '退出全屏（F）' : '全屏（F）'}>{isFullscreen ? '退出全屏' : '全屏'}</button>
         </div>
@@ -342,6 +348,7 @@ export function PhotoViewer({ roll, frames, initial, preferences, ratePhoto, rat
           {image && <span className="photo-zoom-value">{Math.round(transform.scale * pixelsPerCssPixel * 100)}%</span>}
         </div>
       </footer>
+      {notePhoto && <PhotoNoteDialog photo={notePhoto} save={savePhotoNote} close={() => setNotePhoto(undefined)} />}
     </div>
   </dialog>;
 }

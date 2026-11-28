@@ -133,6 +133,7 @@ function registerHandlers(root: string, library: Archive) {
   handle('photos:info', (photo: string) => typeof photo === 'string' && /^[a-f0-9-]{36}$/i.test(photo) ? library.photoInfo(photo) : null);
   handle('photos:cover', (roll: string, photo: string) => library.setCover(roll, photo));
   handle('photos:rating', (roll: string, photo: string, rating: unknown) => library.setPhotoRating(roll, photo, rating));
+  handle('photos:note', (roll: string, photo: string, note: unknown) => library.setPhotoNote(roll, photo, note));
   handle('photos:move', (roll: string, photo: string, direction: -1 | 1) => library.movePhoto(roll, photo, direction));
   handle('import:select', async (kind: 'folder' | 'files') => {
     if (!mainWindow || activeImport || (kind !== 'folder' && kind !== 'files')) return null;

@@ -13,6 +13,7 @@ interface GearLibraryProps {
   initialCamera?: string;
   close(): void;
   pick?(camera: GearCamera, lens?: string): void;
+  cameraUpdated?(camera: GearCamera): void;
 }
 
 const blankCamera: GearCameraDraft = { name: '', brand: '', format: '135', region: '其他' };
@@ -59,9 +60,9 @@ function CameraCover({ name, camera }: { name: string; camera?: GearCamera }) {
   </span>;
 }
 
-export function GearLibrary({ mode, initialCamera, close, pick }: GearLibraryProps) {
+export function GearLibrary({ mode, initialCamera, close, pick, cameraUpdated }: GearLibraryProps) {
   const [cameras, setCameras] = useState<GearCamera[]>();
-  const [page, setPage] = useState<Page>('library');
+  const [page, setPage] = useState<Page>(mode === 'lens' ? 'camera' : 'library');
   const [cameraId, setCameraId] = useState('');
   const [preview, setPreview] = useState<GearCameraDraft>();
   const [query, setQuery] = useState('');
@@ -81,10 +82,7 @@ export function GearLibrary({ mode, initialCamera, close, pick }: GearLibraryPro
       if (!active) return;
       setCameras(saved);
       const selected = initialCamera && saved.find(camera => gearKey(camera.name) === gearKey(initialCamera));
-      if (mode === 'lens' && selected) {
-        setCameraId(selected.id);
-        setPage('camera');
-      }
+      if (mode === 'lens') setCameraId(selected ? selected.id : '');
     }).catch(reason => { if (active) setError(failure(reason)); });
     return () => { active = false; };
   }, [mode, initialCamera]);
@@ -133,6 +131,7 @@ export function GearLibrary({ mode, initialCamera, close, pick }: GearLibraryPro
 
   function updateCamera(camera: GearCamera) {
     setCameras(previous => [...(previous ?? []).filter(item => item.id !== camera.id), camera]);
+    cameraUpdated?.(camera);
   }
 
   async function addCamera(draft: GearCameraDraft) {
@@ -314,6 +313,11 @@ export function GearLibrary({ mode, initialCamera, close, pick }: GearLibraryPro
       </footer>
     </form>}
 
+    {mode === 'lens' && !current && <div className="stock-list stock-empty">
+      {error ? <p className="error" role="alert">{error}</p>
+        : <p>{cameras ? '在器材库里找不到这台相机。' : '正在读取这台相机的镜头…'}</p>}
+    </div>}
+
     {page === 'camera' && current && <>
       <div className="stock-list gear-detail">
         <div className="gear-detail-cover">
@@ -343,7 +347,9 @@ export function GearLibrary({ mode, initialCamera, close, pick }: GearLibraryPro
         </section>
       </div>
       <footer className="dialog-footer stock-footer">
-        <button className="button" type="button" disabled={busy} onClick={() => go('library')}>返回器材库</button>
+        {mode === 'lens'
+          ? <button className="button" type="button" disabled={busy} onClick={close}>返回拍摄记录</button>
+          : <button className="button" type="button" disabled={busy} onClick={() => go('library')}>返回器材库</button>}
         {mode === 'browse' && <button type="button" className="button danger-outline" disabled={busy}
           onClick={() => { setError(''); setRemoval({ kind: 'camera' }); }}>删除机身</button>}
         {mode === 'camera' && pick && <button className="button primary" type="button" disabled={busy}

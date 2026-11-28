@@ -23,6 +23,7 @@ interface ViewerProps {
   changeRatingFilter(filter: RatingFilter): void;
   ratePhoto(photo: Photo, rating: PhotoRating): Promise<void>;
   ratingMessage?: string;
+  savePhotoNote(photo: Photo, note: string): Promise<void>;
   close(): void;
   edit(): void;
   openImport(): void;
@@ -37,7 +38,7 @@ function frameLabel(index: number) {
 
 export function RollViewer({
   roll, photos, frames, preferences, frameId, modifying, shortcuts, messages, backLabel,
-  selectFrame, setCover, ratingFilter, changeRatingFilter, ratePhoto, ratingMessage,
+  selectFrame, setCover, ratingFilter, changeRatingFilter, ratePhoto, ratingMessage, savePhotoNote,
   close, edit, openImport, openIndex, openLocation, openDelete,
 }: ViewerProps) {
   const view = useRef<HTMLElement>(null);
@@ -194,7 +195,7 @@ export function RollViewer({
       </div>
     </section>}
     {photoViewer && frames.length > 0 && <PhotoViewer roll={roll} frames={frames} initial={photoViewer} preferences={preferences}
-      ratePhoto={ratePhoto} ratingMessage={ratingMessage}
+      ratePhoto={ratePhoto} ratingMessage={ratingMessage} savePhotoNote={savePhotoNote}
       close={photo => fadeDialogClose(() => { selectFrame(photo); setPhotoViewer(undefined); })} />}
   </main>;
 }

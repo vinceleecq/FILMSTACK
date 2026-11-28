@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { emptyDraft, formatCoordinates, formats, type Roll, type RollDraft } from '../shared/library';
+import { gearKey, type GearCamera } from '../shared/gear';
 import { failure, Modal, rollNumber } from './components';
 import { fadeDialogClose } from './view-motion';
 import { brandShortcuts, filterStocks, findStock, stockCoverUrl, stocks, type FilmCategory } from './film-stocks';
@@ -24,8 +25,8 @@ const processes = ['C-41', 'E-6', 'ECN-2', '黑白'];
 const adjustments = ['正常冲洗', '+1 挡', '+2 挡', '-1 挡', '-2 挡'];
 
 type FieldKey = keyof typeof labels;
-type FavoriteKey = 'camera' | 'lens' | 'lab';
-const favoriteKeys: FavoriteKey[] = ['camera', 'lens', 'lab'];
+type FavoriteKey = 'camera' | 'lab';
+const favoriteKeys: FavoriteKey[] = ['camera', 'lab'];
 const primaryBrandOrder = new Map([...brandShortcuts.keys()].map((brand, index) => [brand, index]));
 
 function savedValues(key: FavoriteKey) {
@@ -125,14 +126,26 @@ export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档�
   const [picker, setPicker] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [gearMode, setGearMode] = useState<'camera' | 'lens'>();
+  const [cameras, setCameras] = useState<GearCamera[]>([]);
   const [error, setError] = useState('');
   const [favorites, setFavorites] = useState(() => ({
-    camera: savedValues('camera'), lens: savedValues('lens'), lab: savedValues('lab'),
+    camera: savedValues('camera'), lab: savedValues('lab'),
   }));
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const chooser = useRef<HTMLButtonElement>(null);
   const fieldPrefix = useId();
+  const camera = cameras.find(item => gearKey(item.name) === gearKey(draft.camera));
+  const selectedLens = camera?.lenses.find(item => gearKey(item.name) === gearKey(draft.lens));
+  const originalLens = roll && gearKey(roll.camera) === gearKey(draft.camera) && roll.lens === draft.lens;
+
+  useEffect(() => {
+    let active = true;
+    window.filmstack.listGear().then(items => {
+      if (active) setCameras(items);
+    }).catch(reason => { if (active) setError(failure(reason)); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     page.current?.scrollTo(0, 0);
@@ -148,6 +161,7 @@ export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档�
     setDraft(previous => ({
       ...previous, [key]: value,
       ...(key === 'format' && typeof value === 'string' ? { sprockets: value.startsWith('135') } : {}),
+      ...(key === 'camera' && typeof value === 'string' && gearKey(previous.camera) !== gearKey(value) ? { lens: '' } : {}),
     }));
     setError('');
   }
@@ -194,8 +208,8 @@ export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档�
       <div className="registration-label">
         <label htmlFor={id}>{labels[key]}</label>
         <span className="registration-field-actions">
-        {(key === 'camera' || key === 'lens') && <button type="button" className="favorite-action"
-          onClick={() => setGearMode(key)}>{key === 'camera' ? '从器材库选机身' : '从器材库选镜头'}</button>}
+        {key === 'camera' && <button type="button" className="favorite-action"
+          onClick={() => setGearMode('camera')}>从器材库选机身</button>}
         {favoriteKey
           ? <button type="button" className="favorite-action" disabled={!value.trim() || remembered}
             onClick={() => remember(favoriteKey)}>{remembered ? '已设为常用' : '设为常用'}</button>
@@ -211,6 +225,22 @@ export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档�
     </div>;
   }
 
+  function lensField() {
+    if (!camera) return field('lens', { placeholder: '例如 50 mm f/1.4' });
+    const id = `${fieldPrefix}-lens`;
+    return <div className="form-field">
+      <div className="registration-label">
+        <label htmlFor={id}>镜头</label>
+        <button type="button" className="favorite-action" onClick={() => setGearMode('lens')}>从器材库选镜头</button>
+      </div>
+      <select id={id} value={selectedLens?.name ?? draft.lens} onChange={event => change('lens', event.target.value)}>
+        <option value="">{camera.lenses.length ? '未记录' : '这台相机还没有镜头'}</option>
+        {draft.lens && !selectedLens && <option value={draft.lens} disabled>{draft.lens}{originalLens ? '（原记录）' : '（未加入器材库）'}</option>}
+        {camera.lenses.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}
+      </select>
+    </div>;
+  }
+
   function validate() {
     if (!draft.stock.trim()) {
       setStep(0);
@@ -221,6 +251,11 @@ export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档�
     if (draft.shotStart && draft.shotEnd && draft.shotStart > draft.shotEnd) {
       setStep(1);
       setError('拍摄结束日期应晚于或等于开始日期。');
+      return false;
+    }
+    if (camera && draft.lens && !selectedLens && !originalLens) {
+      setStep(1);
+      setError('请从这台相机的镜头中选择，或将镜头留空。');
       return false;
     }
     return true;
@@ -316,7 +351,7 @@ export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档�
             {field('shotStart', { type: 'date' })}
             {field('shotEnd', { type: 'date' })}
             {field('camera', { placeholder: '例如 Nikon FM2' })}
-            {field('lens', { placeholder: '例如 50 mm f/1.4' })}
+            {lensField()}
             <div className="registration-location full">
               {field('location', { placeholder: '输入地点，或使用地图选点' })}
               <button type="button" className="button" onClick={() => setMapOpen(true)}>地图选点</button>
@@ -364,8 +399,10 @@ export function RollEditor({ roll, rolls, close, saved, backLabel = '返回档�
     </div>
     {picker && <StockPicker selected={draft.stock} rolls={rolls} close={closePicker} choose={selectStock} />}
     {gearMode && <GearLibrary mode={gearMode} initialCamera={draft.camera} close={() => fadeDialogClose(() => setGearMode(undefined))}
+      cameraUpdated={item => setCameras(previous => [...previous.filter(camera => camera.id !== item.id), item])}
       pick={(camera, lens) => fadeDialogClose(() => {
-        setDraft(previous => ({ ...previous, camera: camera.name, lens: lens ?? previous.lens }));
+        setDraft(previous => ({ ...previous, camera: camera.name,
+          lens: lens ?? (gearKey(previous.camera) === gearKey(camera.name) ? previous.lens : '') }));
         setGearMode(undefined);
       })} />}
     {mapOpen && <Suspense fallback={<p className="map-loading" role="status">正在打开离线地图…</p>}>

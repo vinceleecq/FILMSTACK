@@ -4,11 +4,11 @@ import { copyFile, mkdir, readdir, rename, stat, unlink } from 'node:fs/promises
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
-import { isCoordinates, isPhotoRating, textFields, type DeletedRoll, type ImportGroup, type ImportMode, type ImportProgress, type ImportReport, type Manifest, type Photo, type PhotoInfo, type Roll, type RollDraft } from '../shared/library';
+import { isCoordinates, isPhotoRating, maxPhotoNoteLength, textFields, type DeletedRoll, type ImportGroup, type ImportMode, type ImportProgress, type ImportReport, type Manifest, type Photo, type PhotoInfo, type Roll, type RollDraft } from '../shared/library';
 import { hasHdrColor } from './hdr';
 import { losslessTiffDepth, photoPixelLimit } from './tiff';
 import { gearFormats, gearKey, gearRegions, type GearCamera, type GearCameraDraft, type GearLens } from '../shared/gear';
-import { defaultPreferences, normalizePreferences } from '../shared/preferences';
+import { defaultPreferences, fiveStarLimit, normalizePreferences } from '../shared/preferences';
 
 export const extensions = ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'webp', 'avif'];
 const fileOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
@@ -39,7 +39,7 @@ type StoredRoll = {
   deletedAt: string | null;
 };
 
-type StoredPhoto = Omit<Photo, 'rating'> & { source: string; fingerprint: string };
+type StoredPhoto = Omit<Photo, 'rating' | 'note'> & { source: string; fingerprint: string };
 type GearCameraRow = Omit<GearCamera, 'lenses'>;
 const cameraColumns = 'id, name, brand, format, region, coverRevision';
 const rollQuery = `
@@ -142,6 +142,10 @@ export class Archive {
       CREATE TABLE IF NOT EXISTS photo_ratings (
         photoId TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
         rating INTEGER NOT NULL CHECK (rating IN (0, 1, 2, 3, 4, 5))
+      );
+      CREATE TABLE IF NOT EXISTS photo_notes (
+        photoId TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+        note TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS deleted_rolls (
         rollId TEXT PRIMARY KEY REFERENCES rolls(id),
@@ -299,6 +303,13 @@ export class Archive {
     const draft = { ...clean, sprockets: input.sprockets, coordinates };
     if (!draft.stock || !draft.format) throw new Error('请填写胶卷型号和画幅。');
     if (draft.shotStart && draft.shotEnd && draft.shotStart > draft.shotEnd) throw new Error('拍摄结束日期应晚于或等于开始日期。');
+    if (draft.lens && (!previous || gearKey(draft.camera) !== gearKey(previous.camera) || gearKey(draft.lens) !== gearKey(previous.lens))) {
+      const camera = this.db.prepare('SELECT id FROM gear_cameras WHERE nameKey = ?').get(gearKey(draft.camera));
+      if (camera && !this.db.prepare('SELECT 1 FROM gear_lenses WHERE cameraId = ? AND nameKey = ?')
+        .get(camera.id, gearKey(draft.lens))) {
+        throw new Error('请从这台相机的镜头中选择，或将镜头留空。');
+      }
+    }
     if (!draft.name) draft.name = `${draft.stock} · ${draft.shotStart || draft.shotEnd || '新卷'}`;
     if (id) {
       this.db.prepare('UPDATE rolls SET draft = ? WHERE id = ?').run(JSON.stringify(draft), id);
@@ -311,8 +322,9 @@ export class Archive {
 
   listPhotos(roll: string): Photo[] {
     return this.db.prepare(`
-      SELECT id, filename, position, mode, COALESCE(photo_ratings.rating, 0) AS rating
+      SELECT id, filename, position, mode, COALESCE(photo_ratings.rating, 0) AS rating, COALESCE(photo_notes.note, '') AS note
       FROM photos LEFT JOIN photo_ratings ON photo_ratings.photoId = photos.id
+      LEFT JOIN photo_notes ON photo_notes.photoId = photos.id
       WHERE rollId = ?
       AND NOT EXISTS (SELECT 1 FROM deleted_rolls WHERE deleted_rolls.rollId = photos.rollId)
       ORDER BY position, id`)
@@ -321,6 +333,48 @@ export class Archive {
 
   setPhotoRating(roll: string, photo: string, rating: unknown) {
     if (!isPhotoRating(rating)) throw new Error('星级必须为 0 到 5 的整数。');
+    if (rating < 5) {
+      this.writePhotoRating(roll, photo, rating);
+      return;
+    }
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const preferences = this.readPreferences();
+      const limit = preferences.masterMode ? fiveStarLimit(preferences, this.getRoll(roll).format) : undefined;
+      if (limit !== undefined) {
+        const { total, alreadyRated } = this.db.prepare(`
+          SELECT COUNT(*) AS total, COUNT(CASE WHEN photos.id = ? THEN 1 END) AS alreadyRated
+          FROM photos JOIN photo_ratings ON photo_ratings.photoId = photos.id
+          WHERE photos.rollId = ? AND photo_ratings.rating = 5`)
+          .get(photo, roll) as { total: number; alreadyRated: number };
+        if (!alreadyRated && total >= limit) {
+          throw new Error(`大师模式下，这卷最多可有 ${limit} 张五星照片。请先调低或清除已有五星。`);
+        }
+      }
+      this.writePhotoRating(roll, photo, rating);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  setPhotoNote(roll: string, photo: string, value: unknown) {
+    if (typeof value !== 'string' || value.length > maxPhotoNoteLength) {
+      throw new Error(`照片备注应为不超过 ${maxPhotoNoteLength} 字的文本。`);
+    }
+    const note = value.trim();
+    const result = this.db.prepare(`
+      INSERT INTO photo_notes (photoId, note)
+      SELECT id, ? FROM photos WHERE id = ? AND rollId = ?
+      AND NOT EXISTS (SELECT 1 FROM deleted_rolls WHERE deleted_rolls.rollId = photos.rollId)
+      ON CONFLICT(photoId) DO UPDATE SET note = excluded.note`)
+      .run(note, photo, roll);
+    if (!result.changes) throw new Error('该照片不在当前胶卷中。');
+    return note;
+  }
+
+  private writePhotoRating(roll: string, photo: string, rating: number) {
     const result = this.db.prepare(`
       INSERT INTO photo_ratings (photoId, rating)
       SELECT id, ? FROM photos WHERE id = ? AND rollId = ?
